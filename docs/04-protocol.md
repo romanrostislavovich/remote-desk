@@ -14,11 +14,24 @@
 | `device.status.result` | S → Teacher | `{statuses: {deviceId, online}[]}` | |
 | `session.request` | Teacher → S | `{deviceId}` | |
 | `session.incoming` | S → Student | `{sessionId, teacherName}` | |
-| `session.ready` | S → оба | `{sessionId, iceServers, polite}` | Временные TURN-креды + роль в perfect negotiation |
+| `session.ready` | S → оба | `{sessionId, iceServers}` | Можно начинать WebRTC. До фазы 5 `iceServers` пуст (только локальная сеть) |
 | `rtc.offer` / `rtc.answer` | C ↔ S ↔ C | `{sessionId, sdp}` | Пересылка |
 | `rtc.ice` | C ↔ S ↔ C | `{sessionId, candidate}` | Пересылка |
 | `session.end` | любой | `{sessionId, reason}` | |
-| `error` | S → C | `{code, message}` | `DEVICE_OFFLINE`, `BAD_TEACHER_KEY`, `ID_TAKEN`, `VERSION_MISMATCH`, `RATE_LIMITED`… |
+| `error` | S → C | `{code, message}` | `DEVICE_OFFLINE`, `DEVICE_BUSY`, `BAD_TEACHER_KEY`, `ID_TAKEN`, `VERSION_MISMATCH`, `RATE_LIMITED`… |
+
+Путь WebSocket — `/ws`. Правила:
+
+- **Offer всегда отправляет teacher**, студент только отвечает, поэтому perfect negotiation не нужен.
+  Teacher сразу предлагает `recvonly`-видео и канал `control`. Студент отвечает с пустым sender
+  и после согласия подставляет трек через `replaceTrack`, без повторного согласования.
+- `session.end.reason`: `declined`, `student-ended`, `teacher-ended`, `peer-disconnected`,
+  `consent-timeout` (60 с без ответа), `connection-failed`, `capture-failed`.
+- Обрыв signaling у любой стороны завершает сессию (`peer-disconnected`).
+- Первое сообщение — `hello` (не позже 10 с). При отказе сервер шлёт `error` и закрывает сокет с кодом
+  `4000`. Код `4001` — то же устройство подключилось повторно, старое соединение заменено.
+- На `ID_TAKEN` клиент генерирует новый ID и подключается снова.
+- Лимиты на IP: 10 неудачных `hello` в минуту, 20 новых устройств в час, 20 `session.request` в минуту.
 
 Сервер **не видит OTP**: проверка идёт по P2P-каналу (см. ниже).
 
@@ -32,6 +45,9 @@
 | `files` | reliable, ordered, бинарные кадры | Файлы и папки |
 
 ### control: авторизация сессии
+
+Реализовано в фазе 1: `auth.pending-consent` и `auth.ok` (пока без `elevated`). Отказ студента передаётся через
+`session.end {reason: 'declined'}`. `auth.otp` и `auth.fail` появятся в фазе 5.
 
 ```jsonc
 { "type": "auth.otp", "otp": "7K3P9X" }                         // T → S
