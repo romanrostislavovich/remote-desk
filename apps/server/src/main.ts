@@ -3,7 +3,7 @@ import { loadConfig } from './config.js';
 
 const config = loadConfig();
 
-const app = buildApp({
+const app = buildApp(config, {
   logger: {
     level: config.logLevel,
     ...(config.prettyLogs ? { transport: { target: 'pino-pretty' } } : {}),

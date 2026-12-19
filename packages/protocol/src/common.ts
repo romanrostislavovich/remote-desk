@@ -11,6 +11,7 @@ export const ErrorCodeSchema = z.enum([
   'BAD_REQUEST',
   'BAD_TEACHER_KEY',
   'DEVICE_OFFLINE',
+  'DEVICE_BUSY',
   'ID_TAKEN',
   'VERSION_MISMATCH',
   'RATE_LIMITED',

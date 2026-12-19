@@ -4,6 +4,11 @@
   height: 100%;
 }
 
+.viewer {
+  flex: 1;
+  min-height: 0;
+}
+
 .toolbar {
   gap: 12px;
   background: var(--mat-sys-surface-container);

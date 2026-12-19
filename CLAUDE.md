@@ -36,6 +36,9 @@ docker compose -f infra/docker-compose.dev.yml up --build   # server + coturn
 
 - TypeScript is pinned to 6.0.x (Angular 22 / typescript-eslint do not support TS 7 yet).
 - zod 4 applies `.default()` inside `.partial()` — never use defaults in patch schemas.
+- The main process owns session state and consent (`apps/desktop/main/session-manager.ts`); the renderer only
+  runs WebRTC. Screen capture is granted by `main/screen-capture.ts`, never directly.
+- The server refuses to start without `TEACHER_KEY`; `pnpm dev` supplies a local-only one (`src/dev.ts`).
 - The native addon is optional at runtime: the app must work (and show "unavailable") without it.
 - Smart App Control on the dev machine blocks unsigned binaries (cargo build scripts, .node): do not try to
   bypass it; use CI or ask the user.

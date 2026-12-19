@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import {
+  ClientMessageSchema,
+  ControlMessageSchema,
+  ServerMessageSchema,
+  type ClientMessage,
+  type ControlMessage,
+  type ServerMessage,
+} from '../src/index.js';
+
+const roundTrip = <T>(value: T): unknown => JSON.parse(JSON.stringify(value));
+const sessionId = '6f1c0f0e-7a53-4d0a-9d0e-0f6b1f2a3c4d';
+
+describe('session schemas', () => {
+  it('round-trips client messages', () => {
+    const messages: ClientMessage[] = [
+      { type: 'session.request', deviceId: '123456789' },
+      { type: 'session.end', sessionId, reason: 'declined' },
+      { type: 'rtc.offer', sessionId, sdp: 'v=0' },
+      { type: 'rtc.answer', sessionId, sdp: 'v=0' },
+      {
+        type: 'rtc.ice',
+        sessionId,
+        candidate: { candidate: 'candidate:1', sdpMid: '0', sdpMLineIndex: 0 },
+      },
+    ];
+    for (const msg of messages) expect(ClientMessageSchema.parse(roundTrip(msg))).toEqual(msg);
+  });
+
+  it('round-trips server messages', () => {
+    const messages: ServerMessage[] = [
+      { type: 'session.incoming', sessionId, teacherName: 'Anna' },
+      {
+        type: 'session.ready',
+        sessionId,
+        iceServers: [{ urls: ['turn:example.com:3478'], username: 'u', credential: 'c' }],
+      },
+      { type: 'session.end', sessionId, reason: 'peer-disconnected' },
+    ];
+    for (const msg of messages) expect(ServerMessageSchema.parse(roundTrip(msg))).toEqual(msg);
+  });
+
+  it('rejects invalid session messages', () => {
+    const invalid = [
+      { type: 'session.request', deviceId: '123' },
+      { type: 'session.end', sessionId, reason: 'because' },
+      { type: 'rtc.offer', sessionId: 'nope', sdp: 'v=0' },
+      { type: 'rtc.offer', sessionId, sdp: 'x'.repeat(200_001) },
+    ];
+    for (const msg of invalid) expect(ClientMessageSchema.safeParse(msg).success).toBe(false);
+  });
+
+  it('only lets ICE server urls through', () => {
+    const msg = { type: 'session.ready', sessionId, iceServers: [{ urls: ['https://evil.test'] }] };
+    expect(ServerMessageSchema.safeParse(msg).success).toBe(false);
+  });
+});
+
+describe('control channel schemas', () => {
+  it('round-trips messages', () => {
+    const messages: ControlMessage[] = [
+      { type: 'auth.pending-consent' },
+      { type: 'auth.ok', studentName: '', os: 'windows' },
+    ];
+    for (const msg of messages) expect(ControlMessageSchema.parse(roundTrip(msg))).toEqual(msg);
+  });
+
+  it('rejects unknown types', () => {
+    expect(ControlMessageSchema.safeParse({ type: 'auth.skip' }).success).toBe(false);
+  });
+});

@@ -1,0 +1,71 @@
+<ng-container *transloco="let t">
+  <mat-expansion-panel class="panel" [expanded]="connection().status === 'setup-required'">
+    <mat-expansion-panel-header>
+      <mat-panel-title>{{ t('connection.title') }}</mat-panel-title>
+      <mat-panel-description class="status" role="status">
+        <span class="dot" [class]="connection().status"></span>
+        <span>
+          {{ t('connection.' + connection().status) }}
+          @if (connection().error; as error) {
+            <span class="error">{{ t('error.' + error) }}</span>
+          }
+        </span>
+      </mat-panel-description>
+    </mat-expansion-panel-header>
+
+    <form class="form" (submit)="save($event)">
+      <mat-form-field appearance="outline">
+        <mat-label>{{ t('connection.displayName') }}</mat-label>
+        <input
+          #name
+          matInput
+          name="displayName"
+          maxlength="100"
+          autocomplete="off"
+          [value]="displayName()"
+          (input)="displayName.set(name.value)"
+        />
+        <mat-hint>{{ t('connection.displayNameHint') }}</mat-hint>
+      </mat-form-field>
+
+      <mat-form-field appearance="outline">
+        <mat-label>{{ t('connection.serverUrl') }}</mat-label>
+        <input
+          #url
+          matInput
+          name="serverUrl"
+          autocomplete="off"
+          [value]="serverUrl()"
+          (input)="serverUrl.set(url.value)"
+        />
+        @if (!urlValid()) {
+          <mat-hint class="error">{{ t('connection.serverUrlInvalid') }}</mat-hint>
+        } @else if (insecure()) {
+          <mat-hint>{{ t('connection.insecure') }}</mat-hint>
+        }
+      </mat-form-field>
+
+      @if (isTeacher()) {
+        <mat-form-field appearance="outline">
+          <mat-label>{{ t('connection.teacherKey') }}</mat-label>
+          <input
+            #key
+            matInput
+            name="teacherKey"
+            type="password"
+            autocomplete="off"
+            [value]="teacherKey()"
+            (input)="teacherKey.set(key.value)"
+          />
+          @if (connection().hasTeacherKey) {
+            <mat-hint>{{ t('connection.teacherKeySaved') }}</mat-hint>
+          }
+        </mat-form-field>
+      }
+
+      <button class="save" mat-flat-button type="submit" [disabled]="!urlValid()">
+        {{ t('connection.save') }}
+      </button>
+    </form>
+  </mat-expansion-panel>
+</ng-container>

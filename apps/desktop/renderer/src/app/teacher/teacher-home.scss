@@ -1,5 +1,4 @@
-.hint,
-.soon {
+.hint {
   color: var(--mat-sys-on-surface-variant);
 }
 
@@ -11,4 +10,12 @@
   display: flex;
   flex-direction: column;
   padding-top: 16px;
+}
+
+.message {
+  max-width: 560px;
+  box-sizing: border-box;
+  padding: 12px 16px;
+  border-radius: var(--mat-sys-corner-medium);
+  background: var(--mat-sys-surface-container-high);
 }

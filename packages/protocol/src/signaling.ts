@@ -1,5 +1,15 @@
 import { z } from 'zod';
 import { DeviceIdSchema, ErrorCodeSchema, OsSchema } from './common.js';
+import {
+  RtcAnswerSchema,
+  RtcIceSchema,
+  RtcMessageSchema,
+  RtcOfferSchema,
+  SessionEndSchema,
+  SessionIncomingSchema,
+  SessionReadySchema,
+  SessionRequestSchema,
+} from './session.js';
 
 const clientInfo = {
   protocolVersion: z.number().int().positive(),
@@ -34,11 +44,22 @@ export const ErrorMessageSchema = z.object({
 });
 
 /** Messages a client may send to the server. Extended phase by phase. */
-export const ClientMessageSchema = z.union([HelloSchema]);
+export const ClientMessageSchema = z.union([
+  HelloSchema,
+  SessionRequestSchema,
+  SessionEndSchema,
+  RtcMessageSchema,
+]);
 /** Messages the server may send to a client. Extended phase by phase. */
 export const ServerMessageSchema = z.discriminatedUnion('type', [
   HelloOkSchema,
   ErrorMessageSchema,
+  SessionIncomingSchema,
+  SessionReadySchema,
+  SessionEndSchema,
+  RtcOfferSchema,
+  RtcAnswerSchema,
+  RtcIceSchema,
 ]);
 
 export type StudentHello = z.infer<typeof StudentHelloSchema>;

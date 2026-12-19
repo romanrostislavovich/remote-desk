@@ -5,7 +5,7 @@
   "license": "MIT",
   "packageManager": "pnpm@12.30.1",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.13"
   },
   "scripts": {
     "dev": "pnpm --filter @remote-desk/protocol build && concurrently -k -n server,desktop -c blue,green \"pnpm --filter @remote-desk/server dev\" \"pnpm --filter @remote-desk/desktop dev\"",

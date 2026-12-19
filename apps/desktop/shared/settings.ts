@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 export const LANGUAGES = ['en', 'ru', 'uk'] as const;
 export const DEFAULT_LANGUAGE = 'en';
+export const DEFAULT_SERVER_URL = 'ws://localhost:8080';
 
 export const AppModeSchema = z.enum(['student', 'teacher']);
 export type AppMode = z.infer<typeof AppModeSchema>;
@@ -9,9 +10,37 @@ export type AppMode = z.infer<typeof AppModeSchema>;
 export const LanguageSchema = z.enum(LANGUAGES);
 export type Language = z.infer<typeof LanguageSchema>;
 
+/** Base address of the server, without the `/ws` path. */
+export const ServerUrlSchema = z
+  .string()
+  .trim()
+  .max(500)
+  .refine((value) => {
+    const url = URL.parse(value);
+    return (
+      url !== null &&
+      (url.protocol === 'ws:' || url.protocol === 'wss:') &&
+      !url.username &&
+      !url.password &&
+      !url.search &&
+      !url.hash
+    );
+  });
+
+/** True when traffic to the server can be read on the network. */
+export function isInsecureServerUrl(value: string): boolean {
+  const url = URL.parse(value);
+  return url?.protocol === 'ws:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+}
+
+/** Name shown to the other side. */
+export const DisplayNameSchema = z.string().trim().max(100);
+
 export const SettingsSchema = z.object({
   mode: AppModeSchema,
   language: LanguageSchema,
+  serverUrl: ServerUrlSchema,
+  displayName: DisplayNameSchema,
 });
 export type Settings = z.infer<typeof SettingsSchema>;
 
@@ -26,5 +55,7 @@ export function parseSettings(raw: unknown): Settings {
   return {
     mode: AppModeSchema.safeParse(obj['mode']).data ?? 'student',
     language: LanguageSchema.safeParse(obj['language']).data ?? DEFAULT_LANGUAGE,
+    serverUrl: ServerUrlSchema.safeParse(obj['serverUrl']).data ?? DEFAULT_SERVER_URL,
+    displayName: DisplayNameSchema.safeParse(obj['displayName']).data ?? '',
   };
 }

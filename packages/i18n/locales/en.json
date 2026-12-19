@@ -8,7 +8,7 @@
     "student": "Student",
     "teacher": "Teacher",
     "studentHint": "Share your screen with your teacher and let them help you.",
-    "teacherHint": "Connect to a student's computer by ID and one-time password."
+    "teacherHint": "Connect to a student's computer by its device ID."
   },
   "settings": {
     "language": "Language"
@@ -16,19 +16,78 @@
   "student": {
     "title": "Your device",
     "deviceId": "Device ID",
-    "password": "One-time password",
-    "placeholder": "Available after connecting to the server"
+    "shareHint": "Tell this ID to your teacher. Nobody can see your screen until you allow it.",
+    "incomingTitle": "{{name}} wants to see your screen",
+    "incomingText": "The teacher will see everything on your main screen. You can stop at any moment.",
+    "allow": "Allow",
+    "decline": "Decline",
+    "starting": "Starting screen sharing…",
+    "activeTitle": "{{name}} sees your screen",
+    "activeText": "Use the button here or on the amber banner to stop.",
+    "disconnect": "Disconnect"
   },
   "teacher": {
     "title": "Connect to a student",
     "deviceId": "Student device ID",
-    "password": "One-time password",
+    "deviceIdInvalid": "The ID has 9 digits",
     "connect": "Connect",
-    "comingSoon": "Connection will be available in the next phases."
+    "cancel": "Cancel",
+    "connecting": "Connecting…",
+    "waitingConsent": "Waiting for the student to allow the session…"
   },
   "status": {
     "native": "Native module",
     "displays": "{{count}} display(s) detected",
     "nativeUnavailable": "Native module is not available"
+  },
+  "connection": {
+    "setup-required": "Enter your name and the teacher key to connect",
+    "connecting": "Connecting to the server…",
+    "online": "Connected to the server",
+    "offline": "No connection to the server, retrying…",
+    "rejected": "The server refused the connection",
+    "title": "Connection settings",
+    "serverUrl": "Server address",
+    "serverUrlInvalid": "The address must start with ws:// or wss://",
+    "insecure": "This connection is not encrypted. Use it only in a local network you trust.",
+    "displayName": "Your name",
+    "displayNameHint": "The other side will see it",
+    "teacherKey": "Teacher key",
+    "teacherKeySaved": "The key is saved. Enter a new one to replace it.",
+    "save": "Save"
+  },
+  "error": {
+    "BAD_REQUEST": "The server did not accept the request.",
+    "BAD_TEACHER_KEY": "Wrong teacher key.",
+    "DEVICE_OFFLINE": "This device is offline. Ask the student to open RemoteDesk.",
+    "DEVICE_BUSY": "This device is already in another session.",
+    "ID_TAKEN": "This device ID is already taken.",
+    "VERSION_MISMATCH": "The app version does not match the server. Please update the app.",
+    "RATE_LIMITED": "Too many attempts. Please wait a minute.",
+    "INTERNAL": "Server error. Please try again.",
+    "NOT_CONNECTED": "There is no connection to the server."
+  },
+  "ended": {
+    "declined": "The student declined the request.",
+    "student-ended": "The student ended the session.",
+    "teacher-ended": "The teacher ended the session.",
+    "peer-disconnected": "The connection was lost.",
+    "consent-timeout": "There was no answer to the request.",
+    "connection-failed": "Could not establish a direct connection between the computers.",
+    "capture-failed": "Could not start screen sharing."
+  },
+  "viewer": {
+    "video": "Student's screen",
+    "unnamed": "Student",
+    "fit": "Fit to window",
+    "actualSize": "Actual size",
+    "fullscreen": "Full screen",
+    "exitFullscreen": "Exit full screen",
+    "loading": "Waiting for the picture…",
+    "disconnect": "Disconnect"
+  },
+  "banner": {
+    "viewing": "{{name}} sees your screen",
+    "stop": "Disconnect"
   }
 }

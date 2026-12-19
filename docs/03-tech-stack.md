@@ -14,11 +14,11 @@
 | Сборка main/preload | esbuild / tsup |
 | Нативный ввод | **Rust + napi-rs** (`packages/native`): Windows `SendInput` (crate `windows`), macOS CGEvent |
 | Windows-служба (этап 2) | **Rust** (crates `windows`, `windows-service`) |
-| Захват экрана | Electron `desktopCapturer` + `getUserMedia({chromeMediaSourceId})`; на этапе 2 для Secure Desktop — Rust-helper |
+| Захват экрана | `getDisplayMedia()` в renderer; источник выбирает и разрешает main process (`setDisplayMediaRequestHandler` + `desktopCapturer`); на этапе 2 для Secure Desktop — Rust-helper |
 | Транспорт | WebRTC (встроенный в Chromium) |
 | Server | **Node.js LTS + Fastify + ws** + TypeScript |
 | Валидация протокола | **zod** (общий пакет `packages/protocol`) |
-| БД сервера | **SQLite** (`better-sqlite3` или Drizzle + SQLite): только реестр устройств |
+| БД сервера | **SQLite** через встроенный `node:sqlite` (Node ≥ 22.13): только реестр устройств. Без нативных npm-модулей, которые блокирует Smart App Control |
 | TURN | **coturn** (свой) |
 | Reverse proxy / TLS | Caddy |
 | Упаковка | electron-builder: Windows NSIS (x64, arm64 опционально), macOS dmg (ad-hoc) |

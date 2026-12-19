@@ -1,31 +1,87 @@
 <ng-container *transloco="let t">
-  <p class="hint">{{ t('mode.studentHint') }}</p>
+  @let state = session.state();
 
-  <mat-card appearance="outlined" class="card">
-    <mat-card-header>
-      <mat-card-title>{{ t('student.title') }}</mat-card-title>
-    </mat-card-header>
-    <mat-card-content class="credentials">
-      <div>
-        <div class="label">{{ t('student.deviceId') }}</div>
-        <div class="value">— — —</div>
-      </div>
-      <div>
-        <div class="label">{{ t('student.password') }}</div>
-        <div class="value">— — —</div>
-      </div>
-      <p class="placeholder">{{ t('student.placeholder') }}</p>
-    </mat-card-content>
-  </mat-card>
+  @switch (state.phase) {
+    @case ('idle') {
+      <p class="hint">{{ t('mode.studentHint') }}</p>
 
-  <p class="status">
-    {{ t('status.native') }}:
-    @if (displays.value(); as result) {
-      @if (result.available) {
-        v{{ result.nativeVersion }} · {{ t('status.displays', { count: result.displays.length }) }}
-      } @else {
-        {{ t('status.nativeUnavailable') }} <span class="reason">({{ result.reason }})</span>
+      @if (state.endReason; as reason) {
+        <p class="ended" role="status">{{ t('ended.' + reason) }}</p>
       }
+
+      <mat-card appearance="outlined" class="card">
+        <mat-card-header>
+          <mat-card-title>{{ t('student.title') }}</mat-card-title>
+        </mat-card-header>
+        <mat-card-content class="device">
+          <div class="label">{{ t('student.deviceId') }}</div>
+          <div class="value">{{ deviceId() ?? '— — —' }}</div>
+          <p class="hint">{{ t('student.shareHint') }}</p>
+        </mat-card-content>
+      </mat-card>
+
+      <rd-connection-settings />
+
+      <p class="native">
+        {{ t('status.native') }}:
+        @if (displays.value(); as result) {
+          @if (result.available) {
+            v{{ result.nativeVersion }} ·
+            {{ t('status.displays', { count: result.displays.length }) }}
+          } @else {
+            {{ t('status.nativeUnavailable') }} <span class="reason">({{ result.reason }})</span>
+          }
+        }
+      </p>
     }
-  </p>
+
+    @case ('incoming') {
+      <mat-card
+        appearance="outlined"
+        class="card"
+        role="alertdialog"
+        aria-labelledby="consent-title"
+        aria-describedby="consent-text"
+      >
+        <mat-card-header>
+          <mat-card-title id="consent-title">
+            {{ t('student.incomingTitle', { name: state.teacherName }) }}
+          </mat-card-title>
+        </mat-card-header>
+        <mat-card-content>
+          <p id="consent-text">{{ t('student.incomingText') }}</p>
+        </mat-card-content>
+        <mat-card-actions align="end" class="actions">
+          <button mat-button type="button" (click)="session.decline()">
+            {{ t('student.decline') }}
+          </button>
+          <button mat-flat-button type="button" (click)="session.accept()">
+            {{ t('student.allow') }}
+          </button>
+        </mat-card-actions>
+      </mat-card>
+    }
+
+    @default {
+      <mat-card appearance="outlined" class="card">
+        <mat-card-header>
+          <mat-card-title>
+            {{
+              state.phase === 'active'
+                ? t('student.activeTitle', { name: state.teacherName })
+                : t('student.starting')
+            }}
+          </mat-card-title>
+        </mat-card-header>
+        <mat-card-content>
+          <p>{{ t('student.activeText') }}</p>
+        </mat-card-content>
+        <mat-card-actions align="end">
+          <button mat-flat-button type="button" (click)="session.disconnect()">
+            {{ t('student.disconnect') }}
+          </button>
+        </mat-card-actions>
+      </mat-card>
+    }
+  }
 </ng-container>

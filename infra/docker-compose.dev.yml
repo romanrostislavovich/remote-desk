@@ -11,9 +11,13 @@ services:
       PORT: 8080
       LOG_LEVEL: debug
       NODE_ENV: production
+      # The port is published on localhost only, so a well-known key is fine here.
+      TEACHER_KEY: ${TEACHER_KEY:-dev-teacher-key-local-only}
       TURN_SECRET: ${TURN_SECRET:-dev-turn-secret-change-me}
     ports:
-      - '8080:8080'
+      - '127.0.0.1:8080:8080'
+    volumes:
+      - server-data:/data
     healthcheck:
       test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:8080/health']
       interval: 10s
@@ -34,3 +38,6 @@ services:
       - '3478:3478/udp'
       - '3478:3478/tcp'
       - '49160-49200:49160-49200/udp'
+
+volumes:
+  server-data:
