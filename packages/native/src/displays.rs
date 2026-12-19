@@ -18,17 +18,18 @@ pub struct DisplayInfo {
 /// Enumerates connected monitors.
 #[napi]
 pub fn get_displays() -> napi::Result<Vec<DisplayInfo>> {
-    imp::get_displays().map_err(|e| napi::Error::from_reason(e))
+    imp::get_displays().map_err(napi::Error::from_reason)
 }
 
 #[cfg(windows)]
 mod imp {
     use super::DisplayInfo;
-    use windows::Win32::Foundation::{BOOL, LPARAM, RECT};
+    use windows::Win32::Foundation::{LPARAM, RECT};
     use windows::Win32::Graphics::Gdi::{
         EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW,
     };
     use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
+    use windows::core::BOOL;
 
     const MONITORINFOF_PRIMARY: u32 = 1;
 
