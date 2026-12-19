@@ -61,6 +61,18 @@
             <mat-hint>{{ t('connection.teacherKeySaved') }}</mat-hint>
           }
         </mat-form-field>
+
+        <mat-form-field appearance="outline">
+          <mat-label>{{ t('connection.modifiers') }}</mat-label>
+          <mat-select
+            [value]="modifierMapping()"
+            (selectionChange)="setModifierMapping($event.value)"
+          >
+            <mat-option value="auto">{{ t('connection.modifiersAuto') }}</mat-option>
+            <mat-option value="on">{{ t('connection.modifiersOn') }}</mat-option>
+            <mat-option value="off">{{ t('connection.modifiersOff') }}</mat-option>
+          </mat-select>
+        </mat-form-field>
       }
 
       <button class="save" mat-flat-button type="submit" [disabled]="!urlValid()">

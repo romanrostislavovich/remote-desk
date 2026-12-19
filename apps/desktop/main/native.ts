@@ -1,6 +1,15 @@
+import { join } from 'node:path';
 import type { DisplayInfo, DisplaysResult } from '../shared/api';
 
-interface NativeModule {
+/** Input functions of the Rust addon (see packages/native/src/input.rs). */
+export interface NativeInput {
+  pointerMove(x: number, y: number): void;
+  pointerButton(button: number, down: boolean, x: number, y: number): void;
+  wheel(dx: number, dy: number): void;
+  key(code: string, down: boolean): boolean;
+}
+
+interface NativeModule extends NativeInput {
   nativeVersion(): string;
   getDisplays(): DisplayInfo[];
 }
@@ -10,13 +19,20 @@ let cached: NativeModule | Error | undefined;
 function load(): NativeModule | Error {
   if (cached === undefined) {
     try {
+      // Copied here by scripts/build-electron.mjs when the addon has been built.
       // eslint-disable-next-line @typescript-eslint/no-require-imports
-      cached = require('@remote-desk/native') as NativeModule;
+      cached = require(join(__dirname, '..', 'native', 'remote-desk-native.node')) as NativeModule;
     } catch (err) {
       cached = err instanceof Error ? err : new Error(String(err));
     }
   }
   return cached;
+}
+
+/** Null when the addon is missing or blocked: the app then offers viewing only. */
+export function getNativeInput(): NativeInput | null {
+  const native = load();
+  return native instanceof Error ? null : native;
 }
 
 /** The native addon is optional in development: the app must work without it. */

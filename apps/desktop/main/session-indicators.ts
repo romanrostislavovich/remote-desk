@@ -4,7 +4,8 @@ import {
   screen,
   type BrowserWindowConstructorOptions,
 } from 'electron';
-import type { BannerInfo } from '../shared/api';
+import type { ControlMode } from '@remote-desk/protocol';
+import { IPC, type BannerInfo } from '../shared/api';
 import { clampBanner, initialBannerBounds } from './banner-position';
 import type { Indicators } from './session-manager';
 
@@ -64,7 +65,7 @@ export class SessionIndicators implements Indicators {
     this.hide();
     const hotkey = HOTKEYS.find((key) => globalShortcut.register(key, this.options.onStop));
     if (!hotkey) return; // show() will refuse
-    this.info = { teacherName, hotkey };
+    this.info = { teacherName, hotkey, mode: 'view-only' };
 
     const banner = new BrowserWindow({
       ...OVERLAY,
@@ -91,12 +92,19 @@ export class SessionIndicators implements Indicators {
     this.bannerLoaded.catch(() => undefined);
   }
 
-  async show(): Promise<void> {
+  setMode(mode: ControlMode): void {
+    if (!this.info) return;
+    this.info = { ...this.info, mode };
+    this.banner?.webContents.send(IPC.bannerInfoChanged, this.info);
+  }
+
+  async show(mode: ControlMode): Promise<void> {
     const banner = this.banner;
     if (!banner) throw new Error('No disconnect hotkey is available');
     this.visible = true;
     await Promise.all([this.bannerLoaded, this.createFrames()]);
     if (this.banner !== banner) return; // hidden in the meantime
+    this.setMode(mode);
     banner.showInactive();
     banner.moveTop();
   }

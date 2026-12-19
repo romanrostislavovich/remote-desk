@@ -1,6 +1,10 @@
 <ng-container *transloco="let t">
-  @if (info.value(); as banner) {
-    <span class="text">{{ t('banner.viewing', { name: banner.teacherName }) }}</span>
+  @if (info(); as banner) {
+    <span class="text">{{
+      t(banner.mode === 'control' ? 'banner.controlling' : 'banner.viewing', {
+        name: banner.teacherName,
+      })
+    }}</span>
     <kbd class="hotkey">{{ banner.hotkey }}</kbd>
     <button class="stop" type="button" (click)="stop()">{{ t('banner.stop') }}</button>
   }

@@ -1,5 +1,5 @@
 import { Injectable, inject, signal } from '@angular/core';
-import type { SessionEndReason } from '@remote-desk/protocol';
+import type { ControlMode, SessionEndReason } from '@remote-desk/protocol';
 import type { AppInfo, SessionEvent } from '../../../../shared/api';
 import { DesktopApi } from '../core/desktop-api';
 import { SettingsService } from '../core/settings.service';
@@ -8,11 +8,18 @@ import { StudentPeer } from '../rtc/peer';
 export interface StudentSessionState {
   phase: 'idle' | 'incoming' | 'starting' | 'active';
   teacherName: string;
+  /** What the teacher can do right now. */
+  mode: ControlMode;
   /** Why the previous session ended; shown until the next one. */
   endReason: SessionEndReason | null;
 }
 
-const IDLE: StudentSessionState = { phase: 'idle', teacherName: '', endReason: null };
+const IDLE: StudentSessionState = {
+  phase: 'idle',
+  teacherName: '',
+  mode: 'view-only',
+  endReason: null,
+};
 const MAX_FRAME_RATE = 30;
 
 /** Student side of a session: consent, screen capture, sending the picture. */
@@ -30,12 +37,13 @@ export class StudentSession {
     this.api.onSession((event) => this.onEvent(event));
   }
 
-  async accept(): Promise<void> {
+  async accept(requested: ControlMode): Promise<void> {
     if (this.current().phase !== 'incoming') return;
     this.current.update((s) => ({ ...s, phase: 'starting' }));
 
     // Resolves once the frame, the banner and the hotkey are in place.
-    if (!(await this.api.respondToSession(true))) return;
+    const access = await this.api.respondToSession(requested);
+    if (!access) return;
     try {
       const track = await this.captureScreen();
       const info: AppInfo = await this.api.getAppInfo();
@@ -49,8 +57,9 @@ export class StudentSession {
         type: 'auth.ok',
         studentName: this.settings.settings().displayName,
         os: info.platform,
+        access,
       });
-      this.current.update((s) => ({ ...s, phase: 'active' }));
+      this.current.update((s) => ({ ...s, phase: 'active', mode: access }));
     } catch (err) {
       console.error('Screen capture failed', err);
       await this.api.endSession('capture-failed');
@@ -58,11 +67,18 @@ export class StudentSession {
   }
 
   async decline(): Promise<void> {
-    await this.api.respondToSession(false);
+    await this.api.respondToSession(null);
   }
 
   async disconnect(): Promise<void> {
     await this.api.endSession('student-ended');
+  }
+
+  private onMode(mode: ControlMode): void {
+    // Refused by the main process if it goes beyond what the student has allowed.
+    void this.api.setControlMode(mode).then((actual) => {
+      this.current.update((s) => (s.phase === 'active' ? { ...s, mode: actual } : s));
+    });
   }
 
   private async captureScreen(): Promise<MediaStreamTrack> {
@@ -78,7 +94,7 @@ export class StudentSession {
 
   private onEvent(event: SessionEvent): void {
     if (event.type === 'incoming') {
-      this.current.set({ phase: 'incoming', teacherName: event.teacherName, endReason: null });
+      this.current.set({ ...IDLE, phase: 'incoming', teacherName: event.teacherName });
       return;
     }
     if (this.current().phase === 'idle') return; // a teacher session, not ours
@@ -89,6 +105,8 @@ export class StudentSession {
           iceServers: event.iceServers,
           send: (message) => void this.api.sendSignal(message),
           onFailed: () => void this.api.endSession('connection-failed'),
+          onMode: (mode) => this.onMode(mode),
+          onInput: (input) => this.api.sendInput(input),
         });
         break;
       case 'signal':

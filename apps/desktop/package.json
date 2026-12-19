@@ -15,7 +15,9 @@
     "build": "ng build && node scripts/build-electron.mjs",
     "start": "electron .",
     "typecheck": "tsc -p tsconfig.electron.json --noEmit && tsc -p renderer/tsconfig.app.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:e2e": "node e2e/session.mjs",
+    "package": "electron-builder --publish never"
   },
   "dependencies": {
     "@angular/cdk": "^22.3.4",
@@ -27,7 +29,6 @@
     "@angular/platform-browser": "^22.3.4",
     "@jsverse/transloco": "^8.4.1",
     "@remote-desk/i18n": "workspace:*",
-    "@remote-desk/native": "workspace:*",
     "@remote-desk/protocol": "workspace:*",
     "rxjs": "^7.8.2",
     "tslib": "^2.9.1",
@@ -38,6 +39,7 @@
     "@angular/cli": "^22.3.2",
     "@angular/compiler-cli": "^22.3.4",
     "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
     "wait-on": "^9.5.1"
   }

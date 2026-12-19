@@ -2,18 +2,30 @@ import {
   app,
   BrowserWindow,
   ipcMain,
+  Menu,
   powerMonitor,
   safeStorage,
+  screen,
   session,
   shell,
+  type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from 'electron';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { DeviceIdSchema, RtcMessageSchema, SessionEndReasonSchema } from '@remote-desk/protocol';
+import {
+  ControlModeSchema,
+  DeviceIdSchema,
+  InputEventSchema,
+  RtcMessageSchema,
+  SessionEndReasonSchema,
+} from '@remote-desk/protocol';
 import { IPC, type AppInfo } from '../shared/api';
+import type { Rect } from './banner-position';
 import { ConnectionManager } from './connection-manager';
-import { getDisplays } from './native';
+import { InputController } from './input-controller';
+import { getDisplays, getNativeInput } from './native';
+import { getCapabilities, requestPermission } from './permissions';
 import { parseDevUrl, parseProfile } from './profile';
 import { setupPermissions } from './screen-capture';
 import { SecretStore } from './secret-store';
@@ -69,6 +81,12 @@ async function loadView(window: BrowserWindow, view: 'main' | 'banner' | 'frame'
   }
 }
 
+/** The shared (primary) monitor: physical pixels on Windows, points on macOS. */
+function sharedScreenRect(): Rect {
+  const { bounds } = screen.getPrimaryDisplay();
+  return process.platform === 'win32' ? screen.dipToScreenRect(null, bounds) : bounds;
+}
+
 function sendToMainWindow(channel: string, payload: unknown): void {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
 }
@@ -85,6 +103,11 @@ function setAttention(needed: boolean): void {
 }
 
 function start(): void {
+  // The default menu would catch shortcuts (Ctrl+W, Ctrl+R) that are meant for the student.
+  // macOS needs its menu; there the page gets the keys first.
+  if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
+
+  const input = new InputController(getNativeInput, sharedScreenRect);
   const indicators = new SessionIndicators({
     webPreferences: WEB_PREFERENCES,
     load: loadView,
@@ -95,6 +118,8 @@ function start(): void {
     emit: (event) => sendToMainWindow(IPC.sessionEvent, event),
     indicators,
     setAttention,
+    canControl: () => getCapabilities().control,
+    onControlEnd: () => input.reset(),
   });
   const connection: ConnectionManager = new ConnectionManager({
     settings,
@@ -109,7 +134,7 @@ function start(): void {
     contents: () => mainWindow?.webContents ?? null,
     isAllowed: () => sessions.captureAllowed,
   });
-  registerIpc(connection, sessions, indicators);
+  registerIpc(connection, sessions, indicators, input);
 
   const openMainWindow = (): void => {
     const window = createWindow();
@@ -140,8 +165,9 @@ function registerIpc(
   connection: ConnectionManager,
   sessions: SessionManager,
   indicators: SessionIndicators,
+  input: InputController,
 ): void {
-  const isMain = (event: IpcMainInvokeEvent): boolean =>
+  const isMain = (event: IpcMainInvokeEvent | IpcMainEvent): boolean =>
     mainWindow !== null && event.sender === mainWindow.webContents;
   const isBanner = (event: IpcMainInvokeEvent): boolean => indicators.ownsBanner(event.sender);
 
@@ -158,6 +184,10 @@ function registerIpc(
 
   handle(IPC.getAppInfo, isMain, () => appInfo);
   handle(IPC.getDisplays, isMain, () => getDisplays());
+  handle(IPC.getCapabilities, isMain, () => getCapabilities());
+  handle(IPC.requestPermission, isMain, (permission) =>
+    requestPermission(z.enum(['screen', 'input']).parse(permission)),
+  );
   handle(
     IPC.getSettings,
     (event) => isMain(event) || isBanner(event),
@@ -182,7 +212,15 @@ function registerIpc(
   handle(IPC.requestSession, isMain, (deviceId) =>
     sessions.request(DeviceIdSchema.parse(deviceId)),
   );
-  handle(IPC.respondToSession, isMain, (accept) => sessions.respond(z.boolean().parse(accept)));
+  handle(IPC.respondToSession, isMain, (access) =>
+    sessions.respond(ControlModeSchema.nullable().parse(access)),
+  );
+  handle(IPC.setControlMode, isMain, (mode) => sessions.setMode(ControlModeSchema.parse(mode)));
+  ipcMain.on(IPC.sendInput, (event, payload: unknown) => {
+    if (!isMain(event) || !sessions.inputAllowed) return;
+    const parsed = InputEventSchema.safeParse(payload);
+    if (parsed.success) input.handle(parsed.data);
+  });
   handle(IPC.endSession, isMain, (reason) => sessions.end(SessionEndReasonSchema.parse(reason)));
   handle(IPC.sendSignal, isMain, (message) => sessions.signal(RtcMessageSchema.parse(message)));
 

@@ -12,10 +12,13 @@ function setup() {
   const indicators = {
     prepare: vi.fn(),
     show: vi.fn(async () => undefined as void),
+    setMode: vi.fn(),
     hide: vi.fn(),
   };
   const setAttention = vi.fn();
   const connection = { online: true };
+  const native = { available: true };
+  const onControlEnd = vi.fn();
   const manager = new SessionManager({
     send: (message) => {
       if (connection.online) sent.push(message);
@@ -24,10 +27,22 @@ function setup() {
     emit: (event) => events.push(event),
     indicators,
     setAttention,
+    canControl: () => native.available,
+    onControlEnd,
   });
   const incoming = (): void =>
     manager.handle({ type: 'session.incoming', sessionId: ID, teacherName: 'Anna' });
-  return { manager, sent, events, indicators, setAttention, connection, incoming };
+  return {
+    manager,
+    sent,
+    events,
+    indicators,
+    setAttention,
+    connection,
+    native,
+    onControlEnd,
+    incoming,
+  };
 }
 
 beforeEach(() => void vi.useFakeTimers());
@@ -47,10 +62,10 @@ describe('student session', () => {
     expect(indicators.prepare).toHaveBeenCalledWith('Anna');
     expect(manager.captureAllowed).toBe(false);
 
-    const accepted = manager.respond(true);
+    const accepted = manager.respond('view-only');
     expect(manager.captureAllowed).toBe(false);
     shown();
-    expect(await accepted).toBe(true);
+    expect(await accepted).toBe('view-only');
     expect(manager.captureAllowed).toBe(true);
   });
 
@@ -59,7 +74,7 @@ describe('student session', () => {
     const { manager, sent, indicators, incoming } = setup();
     indicators.show.mockRejectedValue(new Error('no window'));
     incoming();
-    expect(await manager.respond(true)).toBe(false);
+    expect(await manager.respond('view-only')).toBeNull();
     expect(manager.captureAllowed).toBe(false);
     expect(sent).toEqual([{ type: 'session.end', sessionId: ID, reason: 'capture-failed' }]);
   });
@@ -69,10 +84,10 @@ describe('student session', () => {
     let shown = (): void => undefined;
     indicators.show.mockReturnValue(new Promise<void>((resolve) => (shown = resolve)));
     incoming();
-    const accepted = manager.respond(true);
+    const accepted = manager.respond('view-only');
     manager.handle({ type: 'session.end', sessionId: ID, reason: 'teacher-ended' });
     shown();
-    expect(await accepted).toBe(false);
+    expect(await accepted).toBeNull();
     expect(manager.captureAllowed).toBe(false);
     expect(indicators.hide).toHaveBeenCalled();
   });
@@ -80,7 +95,7 @@ describe('student session', () => {
   it('declines', async () => {
     const { manager, sent, events, indicators, setAttention, incoming } = setup();
     incoming();
-    expect(await manager.respond(false)).toBe(false);
+    expect(await manager.respond(null)).toBeNull();
     expect(sent).toEqual([{ type: 'session.end', sessionId: ID, reason: 'declined' }]);
     expect(events.at(-1)).toEqual({ type: 'ended', reason: 'declined' });
     expect(indicators.show).not.toHaveBeenCalled();
@@ -95,7 +110,7 @@ describe('student session', () => {
 
     const second = setup();
     second.incoming();
-    await second.manager.respond(true);
+    await second.manager.respond('view-only');
     vi.advanceTimersByTime(CONSENT_TIMEOUT_MS * 2);
     expect(second.manager.captureAllowed).toBe(true);
   });
@@ -106,7 +121,7 @@ describe('student session', () => {
   ])('revokes capture and hides the indicators after %s', async (_name, end, reason) => {
     const { manager, events, indicators, incoming } = setup();
     incoming();
-    await manager.respond(true);
+    await manager.respond('view-only');
     end(manager);
     expect(manager.captureAllowed).toBe(false);
     expect(indicators.hide).toHaveBeenCalled();
@@ -122,14 +137,14 @@ describe('student session', () => {
 
   it('cannot respond without a request', async () => {
     const { manager, indicators } = setup();
-    expect(await manager.respond(true)).toBe(false);
+    expect(await manager.respond('view-only')).toBeNull();
     expect(indicators.show).not.toHaveBeenCalled();
   });
 
   it('ignores messages of other sessions', async () => {
     const { manager, sent, events, incoming } = setup();
     incoming();
-    await manager.respond(true);
+    await manager.respond('view-only');
     const count = events.length;
     manager.handle({ type: 'session.end', sessionId: OTHER_ID, reason: 'teacher-ended' });
     manager.handle({ type: 'rtc.offer', sessionId: OTHER_ID, sdp: 'x' });
@@ -137,6 +152,67 @@ describe('student session', () => {
     expect(events).toHaveLength(count);
     expect(sent).toEqual([]);
     expect(manager.captureAllowed).toBe(true);
+  });
+});
+
+describe('control', () => {
+  it('needs the consent of the student', async () => {
+    const { manager, indicators, incoming } = setup();
+    incoming();
+    expect(manager.inputAllowed).toBe(false);
+    expect(await manager.respond('view-only')).toBe('view-only');
+    expect(indicators.show).toHaveBeenCalledWith('view-only');
+    expect(manager.inputAllowed).toBe(false);
+    // The teacher cannot turn it on alone.
+    manager.setMode('control');
+    expect(manager.inputAllowed).toBe(false);
+    expect(indicators.setMode).not.toHaveBeenCalled();
+  });
+
+  it('starts with control and follows the mode of the teacher', async () => {
+    const { manager, indicators, onControlEnd, incoming } = setup();
+    incoming();
+    manager.setMode('control'); // too early
+    expect(await manager.respond('control')).toBe('control');
+    expect(indicators.show).toHaveBeenCalledWith('control');
+    expect(manager.inputAllowed).toBe(true);
+    expect(onControlEnd).not.toHaveBeenCalled();
+
+    manager.setMode('view-only');
+    expect(manager.inputAllowed).toBe(false);
+    expect(onControlEnd).toHaveBeenCalledOnce();
+    expect(indicators.setMode).toHaveBeenLastCalledWith('view-only');
+    manager.setMode('control');
+    expect(manager.inputAllowed).toBe(true);
+  });
+
+  it('is not allowed before the indicators are visible', async () => {
+    const { manager, indicators, incoming } = setup();
+    let shown = (): void => undefined;
+    indicators.show.mockReturnValue(new Promise<void>((resolve) => (shown = resolve)));
+    incoming();
+    const accepted = manager.respond('control');
+    expect(manager.inputAllowed).toBe(false);
+    shown();
+    await accepted;
+    expect(manager.inputAllowed).toBe(true);
+  });
+
+  it('ends together with the session', async () => {
+    const { manager, onControlEnd, incoming } = setup();
+    incoming();
+    await manager.respond('control');
+    manager.stop();
+    expect(manager.inputAllowed).toBe(false);
+    expect(onControlEnd).toHaveBeenCalled();
+  });
+
+  it('falls back to viewing when input cannot be applied here', async () => {
+    const { manager, native, incoming } = setup();
+    native.available = false;
+    incoming();
+    expect(await manager.respond('control')).toBe('view-only');
+    expect(manager.inputAllowed).toBe(false);
   });
 });
 

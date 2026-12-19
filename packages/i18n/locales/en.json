@@ -17,14 +17,17 @@
     "title": "Your device",
     "deviceId": "Device ID",
     "shareHint": "Tell this ID to your teacher. Nobody can see your screen until you allow it.",
-    "incomingTitle": "{{name}} wants to see your screen",
-    "incomingText": "The teacher will see everything on your main screen. You can stop at any moment.",
-    "allow": "Allow",
+    "incomingTitle": "{{name}} wants to connect to your computer",
+    "incomingText": "The teacher will see everything on your main screen. If you allow control, they can also use your mouse and keyboard. You can stop at any moment.",
     "decline": "Decline",
     "starting": "Starting screen sharing…",
     "activeTitle": "{{name}} sees your screen",
     "activeText": "Use the button here or on the amber banner to stop.",
-    "disconnect": "Disconnect"
+    "disconnect": "Disconnect",
+    "allowControl": "Allow control",
+    "allowView": "View only",
+    "controlUnavailable": "Control is not available on this computer, only viewing.",
+    "controlTitle": "{{name}} controls your computer"
   },
   "teacher": {
     "title": "Connect to a student",
@@ -54,7 +57,11 @@
     "displayNameHint": "The other side will see it",
     "teacherKey": "Teacher key",
     "teacherKeySaved": "The key is saved. Enter a new one to replace it.",
-    "save": "Save"
+    "save": "Save",
+    "modifiers": "Swap Cmd and Ctrl",
+    "modifiersAuto": "Automatically (Mac with PC)",
+    "modifiersOn": "Always",
+    "modifiersOff": "Never"
   },
   "error": {
     "BAD_REQUEST": "The server did not accept the request.",
@@ -84,10 +91,22 @@
     "fullscreen": "Full screen",
     "exitFullscreen": "Exit full screen",
     "loading": "Waiting for the picture…",
-    "disconnect": "Disconnect"
+    "disconnect": "Disconnect",
+    "mode": "Mode",
+    "control": "Control",
+    "viewOnly": "View only",
+    "noControl": "The student allowed viewing only"
   },
   "banner": {
     "viewing": "{{name}} sees your screen",
-    "stop": "Disconnect"
+    "stop": "Disconnect",
+    "controlling": "{{name}} controls your computer"
+  },
+  "permissions": {
+    "title": "macOS permissions",
+    "text": "macOS asks you to allow these once in System Settings. After that, restart RemoteDesk.",
+    "screen": "Screen Recording: to show your screen to the teacher",
+    "input": "Accessibility: to let the teacher use the mouse and keyboard",
+    "open": "Open settings"
   }
 }

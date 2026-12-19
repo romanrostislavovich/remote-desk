@@ -1,4 +1,5 @@
 // Bundles the Electron main and preload scripts with esbuild.
+import { copyFileSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { context, build } from 'esbuild';
 
 const watch = process.argv.includes('--watch');
@@ -11,7 +12,7 @@ const common = {
   target: 'node22',
   sourcemap: true,
   outdir: 'dist/electron',
-  external: ['electron', '@remote-desk/native'],
+  external: ['electron'],
   logLevel: 'info',
 };
 
@@ -20,6 +21,19 @@ const entries = [
   // Sandboxed preload: may only require('electron'), everything else is bundled.
   { ...common, entryPoints: { preload: 'preload/preload.ts' } },
 ];
+
+// The Rust addon is optional: without it the app can only show the screen.
+rmSync('dist/native', { recursive: true, force: true });
+const nativeDir = '../../packages/native';
+const target = `${process.platform}-${process.arch}`;
+const addon = readdirSync(nativeDir).find((f) => f.endsWith('.node') && f.includes(target));
+if (addon) {
+  mkdirSync('dist/native', { recursive: true });
+  copyFileSync(`${nativeDir}/${addon}`, 'dist/native/remote-desk-native.node');
+  console.log(`Native addon: ${addon}`);
+} else {
+  console.log(`Native addon for ${target} is not built, remote control will not be available`);
+}
 
 if (watch) {
   for (const options of entries) {

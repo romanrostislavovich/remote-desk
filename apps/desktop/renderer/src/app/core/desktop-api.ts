@@ -2,11 +2,13 @@ import { Injectable } from '@angular/core';
 import type {
   AppInfo,
   BannerInfo,
+  Capabilities,
   ConnectionState,
   DisplaysResult,
   RemoteDeskApi,
   Unsubscribe,
 } from '../../../../shared/api';
+import type { ControlMode } from '@remote-desk/protocol';
 import { parseSettings, type Settings, type SettingsPatch } from '../../../../shared/settings';
 
 const noop = (): void => undefined;
@@ -30,6 +32,11 @@ class BrowserFallbackApi implements RemoteDeskApi {
     return this.settings;
   }
 
+  async getCapabilities(): Promise<Capabilities> {
+    return { control: false, missingPermissions: [] };
+  }
+  async requestPermission(): Promise<void> {}
+
   // Sessions need the main process, so the browser preview is always offline.
   async setTeacherKey(): Promise<void> {}
   async getConnection(): Promise<ConnectionState> {
@@ -39,16 +46,23 @@ class BrowserFallbackApi implements RemoteDeskApi {
     return noop;
   }
   async requestSession(): Promise<void> {}
-  async respondToSession(): Promise<boolean> {
-    return false;
+  async respondToSession(): Promise<null> {
+    return null;
   }
+  async setControlMode(): Promise<ControlMode> {
+    return 'view-only';
+  }
+  sendInput(): void {}
   async endSession(): Promise<void> {}
   async sendSignal(): Promise<void> {}
   onSession(): Unsubscribe {
     return noop;
   }
   async getBannerInfo(): Promise<BannerInfo | null> {
-    return { teacherName: 'Anna', hotkey: 'Ctrl+Alt+Shift+Q' };
+    return { teacherName: 'Anna', hotkey: 'Ctrl+Alt+Shift+Q', mode: 'control' };
+  }
+  onBannerInfo(): Unsubscribe {
+    return noop;
   }
   async stopFromBanner(): Promise<void> {}
 }

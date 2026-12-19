@@ -35,6 +35,11 @@
 video {
   display: block;
   margin: auto;
+  outline: none;
+}
+
+.note {
+  color: var(--mat-sys-on-surface-variant);
 }
 
 .fit {

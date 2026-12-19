@@ -1,14 +1,22 @@
 import {
   CONTROL_CHANNEL,
   ControlMessageSchema,
+  INPUT_KEYS_CHANNEL,
+  INPUT_POINTER_CHANNEL,
+  KeysChannelEventSchema,
+  PointerMoveSchema,
   type AuthOk,
   type ControlMessage,
+  type ControlMode,
   type IceServer,
+  type InputEvent,
   type RtcMessage,
 } from '@remote-desk/protocol';
 
 /** Enough for sharp text at 1080p–1440p; WebRTC goes lower on its own when the network is slow. */
 const MAX_VIDEO_BITRATE = 8_000_000;
+/** With more than this waiting, a new pointer position is skipped instead of adding to the lag. */
+const MAX_POINTER_BACKLOG = 16 * 1024;
 
 export interface PeerOptions {
   sessionId: string;
@@ -81,6 +89,10 @@ function sendControl(channel: RTCDataChannel, message: ControlMessage): void {
 
 /** Teacher side: makes the offer and receives the screen. */
 export class TeacherPeer extends Peer {
+  private readonly control: RTCDataChannel;
+  private readonly pointer: RTCDataChannel;
+  private readonly keys: RTCDataChannel;
+
   constructor(
     options: PeerOptions & {
       onControl: (message: ControlMessage) => void;
@@ -88,11 +100,16 @@ export class TeacherPeer extends Peer {
     },
   ) {
     super(options);
-    const channel = this.pc.createDataChannel(CONTROL_CHANNEL);
-    channel.addEventListener('message', (event) => {
-      const message = parseControl(event.data);
+    this.control = this.pc.createDataChannel(CONTROL_CHANNEL);
+    this.control.addEventListener('message', (event) => {
+      const message = parse(ControlMessageSchema, event.data);
       if (message) options.onControl(message);
     });
+    this.pointer = this.pc.createDataChannel(INPUT_POINTER_CHANNEL, {
+      ordered: false,
+      maxRetransmits: 0,
+    });
+    this.keys = this.pc.createDataChannel(INPUT_KEYS_CHANNEL);
     this.pc.addTransceiver('video', { direction: 'recvonly' });
     this.pc.addEventListener('track', ({ track }) => options.onTrack(new MediaStream([track])));
 
@@ -104,6 +121,20 @@ export class TeacherPeer extends Peer {
         sdp: this.pc.localDescription!.sdp,
       });
     });
+  }
+
+  setMode(mode: ControlMode): void {
+    if (this.control.readyState === 'open') {
+      sendControl(this.control, { type: 'control.mode', mode });
+    }
+  }
+
+  sendInput(event: InputEvent): void {
+    const isMove = event.t === 'pm';
+    const channel = isMove ? this.pointer : this.keys;
+    if (channel.readyState !== 'open') return;
+    if (isMove && channel.bufferedAmount > MAX_POINTER_BACKLOG) return;
+    channel.send(JSON.stringify(event));
   }
 
   protected override async onDescription(message: RtcMessage & { sdp: string }): Promise<void> {
@@ -120,10 +151,31 @@ export class StudentPeer extends Peer {
   private sender: RTCRtpSender | null = null;
   private pending: { track: MediaStreamTrack; auth: AuthOk } | null = null;
 
-  constructor(options: PeerOptions) {
+  constructor(
+    options: PeerOptions & {
+      onMode: (mode: ControlMode) => void;
+      /** Not filtered here: the main process checks the permission for every event. */
+      onInput: (event: InputEvent) => void;
+    },
+  ) {
     super(options);
     this.pc.addEventListener('datachannel', ({ channel }) => {
+      const listen = (onMessage: (data: unknown) => void): void =>
+        channel.addEventListener('message', (event) => onMessage(event.data));
+      if (channel.label === INPUT_POINTER_CHANNEL || channel.label === INPUT_KEYS_CHANNEL) {
+        const schema =
+          channel.label === INPUT_POINTER_CHANNEL ? PointerMoveSchema : KeysChannelEventSchema;
+        listen((data) => {
+          const event = parse<InputEvent>(schema, data);
+          if (event) options.onInput(event);
+        });
+        return;
+      }
       if (channel.label !== CONTROL_CHANNEL) return channel.close();
+      listen((data) => {
+        const message = parse(ControlMessageSchema, data);
+        if (message?.type === 'control.mode') options.onMode(message.mode);
+      });
       const onOpen = (): void => {
         this.channel = channel;
         if (!this.pending) sendControl(channel, { type: 'auth.pending-consent' });
@@ -170,12 +222,12 @@ export class StudentPeer extends Peer {
   }
 }
 
-function parseControl(data: unknown): ControlMessage | null {
+function parse<T>(schema: { parse(value: unknown): T }, data: unknown): T | null {
   if (typeof data !== 'string') return null;
   try {
-    return ControlMessageSchema.parse(JSON.parse(data));
+    return schema.parse(JSON.parse(data));
   } catch {
-    console.warn('Ignored an unknown control message');
+    console.warn('Ignored an unknown data channel message');
     return null;
   }
 }

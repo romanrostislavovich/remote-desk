@@ -1,0 +1,23 @@
+# Test builds from CI: an unsigned zip to unpack and run. Installers, icons and updates: phase 7.
+appId: io.github.romanrostislavovich.remotedesk
+productName: RemoteDesk
+artifactName: RemoteDesk-${os}-${arch}.${ext}
+directories:
+  output: release
+# main, preload and the renderer are bundled, so nothing from node_modules is needed.
+files:
+  - dist/**
+  - '!dist/**/*.map'
+  - '!node_modules'
+  - package.json
+asarUnpack:
+  - dist/native/**
+npmRebuild: false
+publish: null
+win:
+  target: zip
+mac:
+  target: zip
+  # Ad-hoc signature (ADR-0003): Apple Silicon does not run unsigned code at all.
+  identity: '-'
+  hardenedRuntime: false
