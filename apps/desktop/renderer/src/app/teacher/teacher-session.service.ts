@@ -1,5 +1,11 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import type { ControlMessage, SessionEndReason } from '@remote-desk/protocol';
+import type {
+  ControlMessage,
+  ControlMode,
+  InputEvent,
+  Os,
+  SessionEndReason,
+} from '@remote-desk/protocol';
 import type { SessionEvent } from '../../../../shared/api';
 import { DesktopApi } from '../core/desktop-api';
 import { TeacherPeer } from '../rtc/peer';
@@ -9,12 +15,24 @@ type RequestError = Extract<SessionEvent, { type: 'request-failed' }>['code'];
 export interface TeacherSessionState {
   phase: 'idle' | 'connecting' | 'waiting-consent' | 'active';
   studentName: string;
+  studentOs: Os;
+  /** The most the student has allowed. */
+  access: ControlMode;
+  mode: ControlMode;
   /** Why the previous attempt or session ended; shown until the next one. */
   endReason: SessionEndReason | null;
   error: RequestError | null;
 }
 
-const IDLE: TeacherSessionState = { phase: 'idle', studentName: '', endReason: null, error: null };
+const IDLE: TeacherSessionState = {
+  phase: 'idle',
+  studentName: '',
+  studentOs: 'windows',
+  access: 'view-only',
+  mode: 'view-only',
+  endReason: null,
+  error: null,
+};
 
 /** Teacher side of a session: request, waiting for consent, receiving the picture. */
 @Injectable({ providedIn: 'root' })
@@ -40,6 +58,17 @@ export class TeacherSession {
 
   async disconnect(): Promise<void> {
     await this.api.endSession('teacher-ended');
+  }
+
+  setMode(mode: ControlMode): void {
+    const { phase, access } = this.current();
+    if (phase !== 'active' || (mode === 'control' && access !== 'control')) return;
+    this.current.update((s) => ({ ...s, mode }));
+    this.peer?.setMode(mode);
+  }
+
+  sendInput(event: InputEvent): void {
+    this.peer?.sendInput(event);
   }
 
   private onEvent(event: SessionEvent): void {
@@ -84,8 +113,17 @@ export class TeacherSession {
         );
         break;
       case 'auth.ok':
-        this.current.update((s) => ({ ...s, phase: 'active', studentName: message.studentName }));
+        this.current.update((s) => ({
+          ...s,
+          phase: 'active',
+          studentName: message.studentName,
+          studentOs: message.os,
+          access: message.access,
+          mode: message.access,
+        }));
         break;
+      case 'control.mode':
+        break; // only the teacher sends it
     }
   }
 }

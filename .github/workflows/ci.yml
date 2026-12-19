@@ -60,6 +60,23 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
       - run: pnpm --filter @remote-desk/native build:native
       - run: pnpm --filter @remote-desk/native test:native
+      - run: pnpm build
+      - name: Package a test build
+        run: pnpm --filter @remote-desk/desktop package
+        env:
+          # Only the ad-hoc macOS signature, no certificate or secret is involved.
+          CSC_FOR_PULL_REQUEST: 'true'
+      # Two instances of the packaged app; the mouse and keyboard events go through the OS.
+      - name: End-to-end session
+        if: runner.os == 'Windows'
+        timeout-minutes: 5
+        run: pnpm --filter @remote-desk/desktop test:e2e --expect-control --app=release/win-unpacked/RemoteDesk.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RemoteDesk-${{ runner.os }}
+          path: apps/desktop/release/*.zip
+          if-no-files-found: error
+          retention-days: 14
 
   server-image:
     name: Server Docker image

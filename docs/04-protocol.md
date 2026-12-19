@@ -46,13 +46,14 @@
 
 ### control: авторизация сессии
 
-Реализовано в фазе 1: `auth.pending-consent` и `auth.ok` (пока без `elevated`). Отказ студента передаётся через
+Реализовано: `auth.pending-consent` и `auth.ok` (пока без `elevated`). `auth.ok.access` — то, что разрешил студент:
+`"view-only"` или `"control"`; в этом же режиме сессия начинается. Отказ студента передаётся через
 `session.end {reason: 'declined'}`. `auth.otp` и `auth.fail` появятся в фазе 5.
 
 ```jsonc
 { "type": "auth.otp", "otp": "7K3P9X" }                         // T → S
 { "type": "auth.pending-consent" }                               // S → T: OTP верный, ждём студента
-{ "type": "auth.ok", "studentName": "Ivan", "os": "windows", "elevated": false } // S → T
+{ "type": "auth.ok", "studentName": "Ivan", "os": "windows", "access": "control", "elevated": false } // S → T
 { "type": "auth.fail", "reason": "bad-otp" | "declined" | "too-many-attempts" }
 ```
 
@@ -66,7 +67,7 @@
   { "id": "2779098405", "name": "Display 1", "x": 0, "y": 0, "width": 2560, "height": 1440, "scaleFactor": 1.5, "primary": true }
 ]}
 { "type": "screens.select", "screenId": "2779098405" }              // T → S
-{ "type": "control.mode", "mode": "view-only" | "control" }         // T → S
+{ "type": "control.mode", "mode": "view-only" | "control" }         // T → S: не выше access, который дал студент
 { "type": "elevation.request" }                                      // T → S: попросить перезапуск с правами админа
 { "type": "elevation.state", "elevated": true }                      // S → T
 { "type": "secure-desktop.active", "active": true }                  // S → T: открыт UAC / блокировка
@@ -77,14 +78,19 @@
 ### input-pointer / input-keys
 
 ```jsonc
-{ "t": "pm", "s": "<screenId>", "x": 0.4231, "y": 0.1170 }   // pointer move
-{ "t": "pd", "b": 0 }  { "t": "pu", "b": 0 }                   // button down/up (0 L, 1 M, 2 R)
-{ "t": "wh", "dx": 0, "dy": -120 }                             // wheel
-{ "t": "kd", "code": "KeyA", "key": "a", "mods": 1 }           // key down (mods: bitmask shift|ctrl|alt|meta)
-{ "t": "ku", "code": "KeyA", "key": "a", "mods": 1 }           // key up
-{ "t": "release-all" }
+{ "t": "pm", "x": 0.4231, "y": 0.1170, "n": 41 }              // pointer move — единственное событие input-pointer
+{ "t": "pd", "b": 0, "x": 0.42, "y": 0.11, "n": 42 }           // button down (0 L, 1 M, 2 R, 3 назад, 4 вперёд)
+{ "t": "pu", "b": 0, "x": 0.42, "y": 0.11, "n": 43 }           // button up
+{ "t": "wh", "dx": 0, "dy": -120 }                             // wheel: 120 = один щелчок, плюс — вниз/вправо
+{ "t": "kd", "code": "KeyA" }  { "t": "ku", "code": "KeyA" }   // физическая клавиша; автоповтор — повторные kd
+{ "t": "release-all" }                                          // окно преподавателя потеряло фокус
 { "t": "sas" }                                                  // Ctrl+Alt+Del (этап 2)
 ```
+
+- `n` растёт с каждым событием указателя. Движение, пришедшее позже более нового события, отбрасывается.
+- Символ и модификаторы не передаются: их определяет раскладка студента и нажатые клавиши.
+- `screenId` появится в фазе 3, пока координаты относятся к основному монитору.
+- Cmd ↔ Ctrl меняет местами **teacher** до отправки.
 
 ### files
 

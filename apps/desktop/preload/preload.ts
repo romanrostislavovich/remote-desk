@@ -13,17 +13,23 @@ const api: RemoteDeskApi = {
   getSettings: () => ipcRenderer.invoke(IPC.getSettings),
   updateSettings: (patch) => ipcRenderer.invoke(IPC.updateSettings, patch),
 
+  getCapabilities: () => ipcRenderer.invoke(IPC.getCapabilities),
+  requestPermission: (permission) => ipcRenderer.invoke(IPC.requestPermission, permission),
+
   setTeacherKey: (key) => ipcRenderer.invoke(IPC.setTeacherKey, key),
   getConnection: () => ipcRenderer.invoke(IPC.getConnection),
   onConnection: (listener) => subscribe(IPC.connectionChanged, listener),
 
   requestSession: (deviceId) => ipcRenderer.invoke(IPC.requestSession, deviceId),
-  respondToSession: (accept) => ipcRenderer.invoke(IPC.respondToSession, accept),
+  respondToSession: (access) => ipcRenderer.invoke(IPC.respondToSession, access),
+  setControlMode: (mode) => ipcRenderer.invoke(IPC.setControlMode, mode),
+  sendInput: (event) => ipcRenderer.send(IPC.sendInput, event),
   endSession: (reason) => ipcRenderer.invoke(IPC.endSession, reason),
   sendSignal: (message) => ipcRenderer.invoke(IPC.sendSignal, message),
   onSession: (listener) => subscribe(IPC.sessionEvent, listener),
 
   getBannerInfo: () => ipcRenderer.invoke(IPC.getBannerInfo),
+  onBannerInfo: (listener) => subscribe(IPC.bannerInfoChanged, listener),
   stopFromBanner: () => ipcRenderer.invoke(IPC.stopFromBanner),
 };
 

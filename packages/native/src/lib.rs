@@ -1,6 +1,8 @@
-//! RemoteDesk native addon: display enumeration now, input injection in phase 2.
+//! RemoteDesk native addon: display enumeration and input injection.
 
 mod displays;
+mod input;
+mod keymap;
 
 use napi_derive::napi;
 
@@ -11,3 +13,4 @@ pub fn native_version() -> String {
 }
 
 pub use displays::{DisplayInfo, get_displays};
+pub use input::{key, pointer_button, pointer_move, wheel};

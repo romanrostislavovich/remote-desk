@@ -3,15 +3,27 @@ import {
   Component,
   ElementRef,
   computed,
+  effect,
   inject,
+  resource,
   signal,
+  viewChild,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { TranslocoDirective } from '@jsverse/transloco';
+import { DesktopApi } from '../core/desktop-api';
+import { SettingsService } from '../core/settings.service';
+import { InputCapture } from './input-capture';
+import { shouldSwapModifiers } from './input-mapping';
 import { TeacherSession } from './teacher-session.service';
 
-/** The student's screen: fit to the window or 1:1 pixels, with a full screen mode. */
+/** https://wicg.github.io/keyboard-lock/ (not in the TypeScript DOM library) */
+interface KeyboardLock {
+  lock(): Promise<void>;
+}
+
+/** The student's screen: fit to the window or 1:1 pixels, full screen, mouse and keyboard. */
 @Component({
   selector: 'rd-session-viewer',
   imports: [MatButtonModule, MatButtonToggleModule, TranslocoDirective],
@@ -25,18 +37,44 @@ import { TeacherSession } from './teacher-session.service';
 })
 export class SessionViewer {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly api = inject(DesktopApi).api;
+  private readonly settings = inject(SettingsService).settings;
   protected readonly session = inject(TeacherSession);
+
+  private readonly video = viewChild.required<ElementRef<HTMLVideoElement>>('video');
+  private readonly app = resource({ loader: () => this.api.getAppInfo() });
 
   protected readonly scale = signal<'fit' | 'actual'>('fit');
   protected readonly fullscreen = signal(false);
   private readonly videoWidth = signal(0);
   private readonly pixelRatio = signal(window.devicePixelRatio);
 
+  protected readonly controlling = computed(() => this.session.state().mode === 'control');
   protected readonly hasPicture = computed(() => this.videoWidth() > 0);
   /** One video pixel per physical pixel, whatever the display scaling is. */
   protected readonly cssWidth = computed(() =>
     this.scale() === 'actual' && this.hasPicture() ? this.videoWidth() / this.pixelRatio() : null,
   );
+  private readonly studentOs = computed(() => this.session.state().studentOs);
+  private readonly modifierMapping = computed(() => this.settings().modifierMapping);
+
+  constructor() {
+    effect((onCleanup) => {
+      const app = this.app.value();
+      if (!app || !this.controlling() || !this.hasPicture()) return;
+      const capture = new InputCapture(this.video().nativeElement, {
+        send: (event) => this.session.sendInput(event),
+        isMac: app.platform === 'macos',
+        swapModifiers: shouldSwapModifiers(this.modifierMapping(), app.platform, this.studentOs()),
+      });
+      onCleanup(() => capture.stop());
+    });
+  }
+
+  protected setScale(scale: 'fit' | 'actual'): void {
+    this.scale.set(scale);
+    this.focusVideo();
+  }
 
   protected onVideoResize(video: HTMLVideoElement): void {
     this.videoWidth.set(video.videoWidth);
@@ -51,7 +89,19 @@ export class SessionViewer {
   }
 
   protected async toggleFullscreen(): Promise<void> {
-    if (document.fullscreenElement) await document.exitFullscreen();
-    else await this.host.requestFullscreen();
+    if (document.fullscreenElement) {
+      await document.exitFullscreen();
+    } else {
+      await this.host.requestFullscreen();
+      // Alt+Tab, Win and Esc then go to the student; holding Esc still leaves full screen.
+      const keyboard = (navigator as Navigator & { keyboard?: KeyboardLock }).keyboard;
+      await keyboard?.lock().catch((err: unknown) => console.warn('No keyboard lock', err));
+    }
+    this.focusVideo();
+  }
+
+  /** A click on the toolbar takes the focus, and the keys must keep going to the student. */
+  private focusVideo(): void {
+    if (this.controlling()) this.video().nativeElement.focus();
   }
 }

@@ -4,6 +4,10 @@ import { OsSchema } from './common.js';
 /** Label of the reliable, ordered data channel that carries `ControlMessage`s. */
 export const CONTROL_CHANNEL = 'control';
 
+/** What the teacher may do (as allowed by the student) or is doing right now. */
+export const ControlModeSchema = z.enum(['view-only', 'control']);
+export type ControlMode = z.infer<typeof ControlModeSchema>;
+
 /** Student -> teacher: connected, the student has not decided yet. */
 export const AuthPendingConsentSchema = z.object({ type: z.literal('auth.pending-consent') });
 
@@ -12,12 +16,21 @@ export const AuthOkSchema = z.object({
   type: z.literal('auth.ok'),
   studentName: z.string().max(100),
   os: OsSchema,
+  /** The most the student has agreed to; it is also the mode the session starts in. */
+  access: ControlModeSchema,
+});
+
+/** Teacher -> student: switch the mode. Has no effect beyond the access given by the student. */
+export const ControlModeMessageSchema = z.object({
+  type: z.literal('control.mode'),
+  mode: ControlModeSchema,
 });
 
 /** Messages on the P2P `control` channel. Extended phase by phase. */
 export const ControlMessageSchema = z.discriminatedUnion('type', [
   AuthPendingConsentSchema,
   AuthOkSchema,
+  ControlModeMessageSchema,
 ]);
 
 export type AuthOk = z.infer<typeof AuthOkSchema>;

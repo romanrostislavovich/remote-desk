@@ -6,14 +6,17 @@ import { ConnectionSettings } from '../connection/connection-settings';
 import { ConnectionService } from '../core/connection.service';
 import { DesktopApi } from '../core/desktop-api';
 import { formatDeviceId } from '../core/device-id';
+import { MacPermissions } from './mac-permissions';
 import { StudentSession } from './student-session.service';
 
 @Component({
   selector: 'rd-student-home',
-  imports: [MatButtonModule, MatCardModule, TranslocoDirective, ConnectionSettings],
+  imports: [MatButtonModule, MatCardModule, TranslocoDirective, ConnectionSettings, MacPermissions],
   templateUrl: './student-home.html',
   styleUrl: './student-home.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  // The user comes back from System Settings.
+  host: { '(window:focus)': 'capabilities.reload()' },
 })
 export class StudentHome {
   private readonly desktop = inject(DesktopApi);
@@ -25,5 +28,6 @@ export class StudentHome {
     const { status, deviceId } = this.connection.state();
     return status === 'online' && deviceId ? formatDeviceId(deviceId) : null;
   });
+  protected readonly capabilities = resource({ loader: () => this.desktop.api.getCapabilities() });
   protected readonly displays = resource({ loader: () => this.desktop.api.getDisplays() });
 }

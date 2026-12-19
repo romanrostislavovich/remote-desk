@@ -1,4 +1,11 @@
-import type { ErrorCode, IceServer, RtcMessage, SessionEndReason } from '@remote-desk/protocol';
+import type {
+  ControlMode,
+  ErrorCode,
+  IceServer,
+  InputEvent,
+  RtcMessage,
+  SessionEndReason,
+} from '@remote-desk/protocol';
 import type { Settings, SettingsPatch } from './settings';
 
 export interface AppInfo {
@@ -20,6 +27,15 @@ export interface DisplayInfo {
 export type DisplaysResult =
   | { available: true; nativeVersion: string; displays: DisplayInfo[] }
   | { available: false; reason: string };
+
+/** A macOS privacy setting that only the user can turn on. */
+export type SystemPermission = 'screen' | 'input';
+
+export interface Capabilities {
+  /** The teacher's input can be applied on this computer. */
+  control: boolean;
+  missingPermissions: SystemPermission[];
+}
 
 /** Connection to the signaling server. */
 export interface ConnectionState {
@@ -47,6 +63,7 @@ export type SessionEvent =
 export interface BannerInfo {
   teacherName: string;
   hotkey: string;
+  mode: ControlMode;
 }
 
 export type Unsubscribe = () => void;
@@ -58,6 +75,9 @@ export interface RemoteDeskApi {
   getSettings(): Promise<Settings>;
   updateSettings(patch: SettingsPatch): Promise<Settings>;
 
+  getCapabilities(): Promise<Capabilities>;
+  requestPermission(permission: SystemPermission): Promise<void>;
+
   setTeacherKey(key: string): Promise<void>;
   getConnection(): Promise<ConnectionState>;
   onConnection(listener: (state: ConnectionState) => void): Unsubscribe;
@@ -65,15 +85,21 @@ export interface RemoteDeskApi {
   /** Teacher: ask a student device for a session. */
   requestSession(deviceId: string): Promise<void>;
   /**
-   * Student: answer the incoming request. Resolves to true once the session is active, i.e. the
-   * frame, the banner and the hotkey are in place and screen capture is allowed.
+   * Student: answer the incoming request with the access to give, or null to decline.
+   * Resolves once the session is active, i.e. the frame, the banner and the hotkey are in place
+   * and screen capture is allowed, to the access really given; null if there is no session.
    */
-  respondToSession(accept: boolean): Promise<boolean>;
+  respondToSession(access: ControlMode | null): Promise<ControlMode | null>;
+  /** Student: the teacher wants to switch the mode. Resolves to the mode that is in effect. */
+  setControlMode(mode: ControlMode): Promise<ControlMode>;
+  /** Student: input of the teacher. The main process decides whether to apply it. */
+  sendInput(event: InputEvent): void;
   endSession(reason: SessionEndReason): Promise<void>;
   sendSignal(message: RtcMessage): Promise<void>;
   onSession(listener: (event: SessionEvent) => void): Unsubscribe;
 
   getBannerInfo(): Promise<BannerInfo | null>;
+  onBannerInfo(listener: (info: BannerInfo) => void): Unsubscribe;
   stopFromBanner(): Promise<void>;
 }
 
@@ -82,14 +108,19 @@ export const IPC = {
   getDisplays: 'native:get-displays',
   getSettings: 'settings:get',
   updateSettings: 'settings:update',
+  getCapabilities: 'app:get-capabilities',
+  requestPermission: 'app:request-permission',
   setTeacherKey: 'connection:set-teacher-key',
   getConnection: 'connection:get',
   connectionChanged: 'connection:changed',
   requestSession: 'session:request',
   respondToSession: 'session:respond',
+  setControlMode: 'session:set-mode',
+  sendInput: 'session:input',
   endSession: 'session:end',
   sendSignal: 'session:signal',
   sessionEvent: 'session:event',
   getBannerInfo: 'banner:get-info',
+  bannerInfoChanged: 'banner:info-changed',
   stopFromBanner: 'banner:stop',
 } as const;

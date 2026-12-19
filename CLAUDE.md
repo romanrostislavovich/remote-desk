@@ -28,6 +28,7 @@ pnpm install                 # pnpm 12; install-script allowlist: allowBuilds in
 pnpm dev                     # server (tsx watch :8080) + desktop (ng serve :4200 + Electron)
 pnpm --filter @remote-desk/desktop dev:second   # second app instance (--profile=second)
 pnpm build | typecheck | test | lint | format:check | i18n:check
+pnpm --filter @remote-desk/desktop test:e2e      # two real app instances; after `pnpm build`
 pnpm --filter @remote-desk/native build:native  # Rust addon; blocked locally by Smart App Control (see ADR-0003)
 docker compose -f infra/docker-compose.dev.yml up --build   # server + coturn
 ```
@@ -37,8 +38,10 @@ docker compose -f infra/docker-compose.dev.yml up --build   # server + coturn
 - TypeScript is pinned to 6.0.x (Angular 22 / typescript-eslint do not support TS 7 yet).
 - zod 4 applies `.default()` inside `.partial()` — never use defaults in patch schemas.
 - The main process owns session state and consent (`apps/desktop/main/session-manager.ts`); the renderer only
-  runs WebRTC. Screen capture is granted by `main/screen-capture.ts`, never directly.
+  runs WebRTC. Screen capture is granted by `main/screen-capture.ts`, and every input event is checked by
+  `SessionManager.inputAllowed`.
 - The server refuses to start without `TEACHER_KEY`; `pnpm dev` supplies a local-only one (`src/dev.ts`).
+- The addon is copied to `apps/desktop/dist/native` by the desktop build: rebuild the desktop app after it.
 - The native addon is optional at runtime: the app must work (and show "unavailable") without it.
 - Smart App Control on the dev machine blocks unsigned binaries (cargo build scripts, .node): do not try to
   bypass it; use CI or ask the user.

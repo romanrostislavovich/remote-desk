@@ -1,9 +1,22 @@
 <ng-container *transloco="let t">
   <div class="toolbar">
     <span class="name">{{ session.state().studentName || t('viewer.unnamed') }}</span>
+    @if (session.state().access === 'control') {
+      <mat-button-toggle-group
+        [value]="session.state().mode"
+        (change)="session.setMode($event.value)"
+        [attr.aria-label]="t('viewer.mode')"
+        hideSingleSelectionIndicator
+      >
+        <mat-button-toggle value="control">{{ t('viewer.control') }}</mat-button-toggle>
+        <mat-button-toggle value="view-only">{{ t('viewer.viewOnly') }}</mat-button-toggle>
+      </mat-button-toggle-group>
+    } @else {
+      <span class="note">{{ t('viewer.noControl') }}</span>
+    }
     <mat-button-toggle-group
       [value]="scale()"
-      (change)="scale.set($event.value)"
+      (change)="setScale($event.value)"
       hideSingleSelectionIndicator
     >
       <mat-button-toggle value="fit">{{ t('viewer.fit') }}</mat-button-toggle>
@@ -23,6 +36,7 @@
     }
     <video
       #video
+      tabindex="0"
       autoplay
       playsinline
       [muted]="true"

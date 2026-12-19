@@ -36,11 +36,16 @@ export function isInsecureServerUrl(value: string): boolean {
 /** Name shown to the other side. */
 export const DisplayNameSchema = z.string().trim().max(100);
 
+/** Swap Cmd and Ctrl for the student; `auto` does it between a Mac and a PC. */
+export const ModifierMappingSchema = z.enum(['auto', 'on', 'off']);
+export type ModifierMapping = z.infer<typeof ModifierMappingSchema>;
+
 export const SettingsSchema = z.object({
   mode: AppModeSchema,
   language: LanguageSchema,
   serverUrl: ServerUrlSchema,
   displayName: DisplayNameSchema,
+  modifierMapping: ModifierMappingSchema,
 });
 export type Settings = z.infer<typeof SettingsSchema>;
 
@@ -57,5 +62,6 @@ export function parseSettings(raw: unknown): Settings {
     language: LanguageSchema.safeParse(obj['language']).data ?? DEFAULT_LANGUAGE,
     serverUrl: ServerUrlSchema.safeParse(obj['serverUrl']).data ?? DEFAULT_SERVER_URL,
     displayName: DisplayNameSchema.safeParse(obj['displayName']).data ?? '',
+    modifierMapping: ModifierMappingSchema.safeParse(obj['modifierMapping']).data ?? 'auto',
   };
 }

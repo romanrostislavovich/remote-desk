@@ -9,6 +9,12 @@
         <p class="ended" role="status">{{ t('ended.' + reason) }}</p>
       }
 
+      @if (capabilities.value()?.missingPermissions; as missing) {
+        @if (missing.length) {
+          <rd-mac-permissions [missing]="missing" />
+        }
+      }
+
       <mat-card appearance="outlined" class="card">
         <mat-card-header>
           <mat-card-title>{{ t('student.title') }}</mat-card-title>
@@ -50,14 +56,22 @@
         </mat-card-header>
         <mat-card-content>
           <p id="consent-text">{{ t('student.incomingText') }}</p>
+          @if (capabilities.value()?.control === false) {
+            <p class="hint">{{ t('student.controlUnavailable') }}</p>
+          }
         </mat-card-content>
         <mat-card-actions align="end" class="actions">
           <button mat-button type="button" (click)="session.decline()">
             {{ t('student.decline') }}
           </button>
-          <button mat-flat-button type="button" (click)="session.accept()">
-            {{ t('student.allow') }}
+          <button mat-stroked-button type="button" (click)="session.accept('view-only')">
+            {{ t('student.allowView') }}
           </button>
+          @if (capabilities.value()?.control) {
+            <button mat-flat-button type="button" (click)="session.accept('control')">
+              {{ t('student.allowControl') }}
+            </button>
+          }
         </mat-card-actions>
       </mat-card>
     }
@@ -68,7 +82,9 @@
           <mat-card-title>
             {{
               state.phase === 'active'
-                ? t('student.activeTitle', { name: state.teacherName })
+                ? t(state.mode === 'control' ? 'student.controlTitle' : 'student.activeTitle', {
+                    name: state.teacherName,
+                  })
                 : t('student.starting')
             }}
           </mat-card-title>

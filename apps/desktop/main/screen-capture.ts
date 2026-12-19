@@ -9,12 +9,13 @@ export interface ScreenCaptureOptions {
 
 /**
  * Wires `getDisplayMedia()` of the renderer to the primary monitor and denies every other
- * permission, except full screen for the teacher's viewer.
+ * permission, except what the teacher's viewer needs in full screen.
  */
 export function setupPermissions(session: Session, options: ScreenCaptureOptions): void {
   session.setPermissionRequestHandler((contents, permission, callback) => {
     if (contents !== options.contents()) return callback(false);
-    if (permission === 'fullscreen') return callback(true);
+    // Keyboard lock lets the teacher send Alt+Tab, Win and Esc from full screen.
+    if (permission === 'fullscreen' || permission === 'keyboardLock') return callback(true);
     callback(permission === 'display-capture' && options.isAllowed());
   });
 
