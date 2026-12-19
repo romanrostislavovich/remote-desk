@@ -10,7 +10,7 @@
 - [x] Монорепо: pnpm workspaces, TS, ESLint + Prettier, Vitest, `LICENSE` (MIT).
 - [x] `apps/desktop`: Electron (main/preload) + Angular renderer, пустой экран с переключателем Student/Teacher.
 - [x] Transloco: en/ru/uk, переключатель языка, скрипт проверки отсутствующих ключей.
-- [~] `packages/native`: каркас napi-rs (`getDisplays()`). Код написан. Локальная сборка заблокирована Smart App Control, поэтому проверка идёт в CI (см. ADR-0003).
+- [x] `packages/native`: каркас napi-rs (`getDisplays()`). Собирается и проверяется в CI на Windows и macOS; локальная сборка заблокирована Smart App Control (см. ADR-0003).
 - [x] `apps/server`: Fastify `/health`.
 - [x] `packages/protocol`: первые схемы.
 - [x] `infra/docker-compose.dev.yml` (server + coturn).
