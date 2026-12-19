@@ -15,6 +15,9 @@ FROM node:24-alpine
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=build /out .
+RUN mkdir /data && chown node:node /data
+ENV DB_PATH=/data/remote-desk.sqlite
+VOLUME /data
 USER node
 EXPOSE 8080
 CMD ["node", "dist/main.js"]

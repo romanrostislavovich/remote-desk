@@ -19,7 +19,7 @@ target/
 .env.*
 !.env.example
 *.sqlite
-*.sqlite-journal
+*.sqlite-*
 
 # OS
 .DS_Store

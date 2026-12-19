@@ -3,7 +3,7 @@ import { HealthResponseSchema, PROTOCOL_VERSION } from '@remote-desk/protocol';
 import { buildApp } from '../src/app.js';
 
 describe('GET /health', () => {
-  const app = buildApp();
+  const app = buildApp({ teacherKey: 'test-teacher-key', dbPath: ':memory:' });
   afterAll(() => app.close());
 
   it('returns ok with protocol version', async () => {
