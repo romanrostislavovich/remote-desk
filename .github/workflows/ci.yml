@@ -64,9 +64,13 @@ jobs:
       # Two real app instances; the mouse and keyboard events go through the OS.
       - name: End-to-end session
         if: runner.os == 'Windows'
+        timeout-minutes: 5
         run: pnpm --filter @remote-desk/desktop test:e2e --expect-control
       - name: Package a test build
         run: pnpm --filter @remote-desk/desktop package
+        env:
+          # Only the ad-hoc macOS signature, no certificate or secret is involved.
+          CSC_FOR_PULL_REQUEST: 'true'
       - uses: actions/upload-artifact@v4
         with:
           name: RemoteDesk-${{ runner.os }}

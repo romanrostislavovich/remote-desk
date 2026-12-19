@@ -58,11 +58,14 @@ class Page {
 
   async command(method, params = {}) {
     const id = ++this.#id;
-    const reply = await new Promise((resolve) => {
-      this.#pending.set(id, resolve);
+    const reply = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`No reply to ${method}`)), 15_000);
+      this.#pending.set(id, (message) => {
+        clearTimeout(timer);
+        resolve(message);
+      });
       this.#socket.send(JSON.stringify({ id, method, params }));
-    });
-    this.#pending.delete(id);
+    }).finally(() => this.#pending.delete(id));
     if (reply.error) throw new Error(`${method}: ${reply.error.message}`);
     return reply.result;
   }
@@ -89,7 +92,8 @@ class Page {
       this.eval(`(() => {
         const button = [...document.querySelectorAll('button')]
           .find((b) => b.textContent.trim() === ${JSON.stringify(label)} && !b.disabled);
-        button?.click();
+        // Later, because the click may close this window before the reply is sent.
+        if (button) setTimeout(() => button.click(), 50);
         return !!button;
       })()`),
     );

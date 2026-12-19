@@ -39,8 +39,8 @@ async function run() {
   );
   step('the student is online');
 
-  await t.eval(`[...document.querySelectorAll('mat-button-toggle button')]
-    .find((b) => b.textContent.trim() === 'Teacher').click()`);
+  await t.hasText('Device ID');
+  await t.click('Teacher');
   await t.hasText('Enter your name');
   await t.fill('serverUrl', `ws://127.0.0.1:${PORT}`);
   await t.fill('displayName', 'Anna');
@@ -180,8 +180,7 @@ async function checkControl({ student, s, t, request, picture, ended }) {
 
   await key('rawKeyDown', 'ControlLeft', 'Control', 2);
   await seen('Ctrl down', `e.type === 'keydown' && e.code === 'ControlLeft'`);
-  await t.eval(`[...document.querySelectorAll('mat-button-toggle button')]
-    .find((b) => b.textContent.trim() === 'View only').click()`);
+  await t.click('View only');
   await seen('Ctrl released', `e.type === 'keyup' && e.code === 'ControlLeft'`);
   await s.hasText('Anna sees your screen');
   await s.eval('seen.length = 0');
