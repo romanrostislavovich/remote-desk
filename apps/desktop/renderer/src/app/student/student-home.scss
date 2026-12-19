@@ -6,10 +6,7 @@
   max-width: 560px;
 }
 
-.credentials {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
+.device {
   padding-top: 16px;
 }
 
@@ -21,15 +18,22 @@
 .value {
   font: var(--mat-sys-headline-medium);
   letter-spacing: 0.08em;
+  user-select: all;
 }
 
-.placeholder {
-  grid-column: 1 / -1;
-  margin: 0;
-  color: var(--mat-sys-on-surface-variant);
+.actions {
+  gap: 8px;
 }
 
-.status {
+.ended {
+  max-width: 560px;
+  box-sizing: border-box;
+  padding: 12px 16px;
+  border-radius: var(--mat-sys-corner-medium);
+  background: var(--mat-sys-surface-container-high);
+}
+
+.native {
   margin-top: 24px;
   font: var(--mat-sys-body-small);
   color: var(--mat-sys-on-surface-variant);

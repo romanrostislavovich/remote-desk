@@ -1,24 +1,61 @@
 <ng-container *transloco="let t">
+  @let state = session.state();
   <p class="hint">{{ t('mode.teacherHint') }}</p>
+
+  @if (state.error; as error) {
+    <p class="message" role="status">{{ t('error.' + error) }}</p>
+  } @else if (state.endReason) {
+    <p class="message" role="status">{{ t('ended.' + state.endReason) }}</p>
+  }
 
   <mat-card appearance="outlined" class="card">
     <mat-card-header>
       <mat-card-title>{{ t('teacher.title') }}</mat-card-title>
     </mat-card-header>
-    <mat-card-content class="form">
-      <mat-form-field appearance="outline">
-        <mat-label>{{ t('teacher.deviceId') }}</mat-label>
-        <input matInput inputmode="numeric" autocomplete="off" placeholder="123 456 789" disabled />
-      </mat-form-field>
-      <mat-form-field appearance="outline">
-        <mat-label>{{ t('teacher.password') }}</mat-label>
-        <input matInput type="password" autocomplete="off" disabled />
-      </mat-form-field>
-    </mat-card-content>
-    <mat-card-actions align="end">
-      <button mat-flat-button disabled>{{ t('teacher.connect') }}</button>
-    </mat-card-actions>
+    <form (submit)="connect($event)">
+      <mat-card-content class="form">
+        <mat-form-field appearance="outline">
+          <mat-label>{{ t('teacher.deviceId') }}</mat-label>
+          <input
+            #id
+            matInput
+            name="deviceId"
+            inputmode="numeric"
+            autocomplete="off"
+            placeholder="123 456 789"
+            [value]="idInput()"
+            (input)="idInput.set(id.value)"
+            [disabled]="!idle()"
+          />
+          @if (idInput() && !deviceId()) {
+            <mat-hint>{{ t('teacher.deviceIdInvalid') }}</mat-hint>
+          }
+        </mat-form-field>
+
+        @if (!idle()) {
+          <mat-progress-bar mode="indeterminate" />
+          <p role="status">
+            {{
+              state.phase === 'waiting-consent'
+                ? t('teacher.waitingConsent')
+                : t('teacher.connecting')
+            }}
+          </p>
+        }
+      </mat-card-content>
+      <mat-card-actions align="end">
+        @if (idle()) {
+          <button mat-flat-button type="submit" [disabled]="!canConnect()">
+            {{ t('teacher.connect') }}
+          </button>
+        } @else {
+          <button mat-button type="button" (click)="session.disconnect()">
+            {{ t('teacher.cancel') }}
+          </button>
+        }
+      </mat-card-actions>
+    </form>
   </mat-card>
 
-  <p class="soon">{{ t('teacher.comingSoon') }}</p>
+  <rd-connection-settings />
 </ng-container>

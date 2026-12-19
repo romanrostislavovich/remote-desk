@@ -1,0 +1,35 @@
+<ng-container *transloco="let t">
+  <div class="toolbar">
+    <span class="name">{{ session.state().studentName || t('viewer.unnamed') }}</span>
+    <mat-button-toggle-group
+      [value]="scale()"
+      (change)="scale.set($event.value)"
+      hideSingleSelectionIndicator
+    >
+      <mat-button-toggle value="fit">{{ t('viewer.fit') }}</mat-button-toggle>
+      <mat-button-toggle value="actual">{{ t('viewer.actualSize') }}</mat-button-toggle>
+    </mat-button-toggle-group>
+    <button mat-button type="button" (click)="toggleFullscreen()">
+      {{ fullscreen() ? t('viewer.exitFullscreen') : t('viewer.fullscreen') }}
+    </button>
+    <button mat-flat-button type="button" (click)="session.disconnect()">
+      {{ t('viewer.disconnect') }}
+    </button>
+  </div>
+
+  <div class="stage" [class.fit]="scale() === 'fit'">
+    @if (!hasPicture()) {
+      <p class="loading" role="status">{{ t('viewer.loading') }}</p>
+    }
+    <video
+      #video
+      autoplay
+      playsinline
+      [muted]="true"
+      [srcObject]="session.stream()"
+      [attr.aria-label]="t('viewer.video')"
+      [style.width.px]="cssWidth()"
+      (resize)="onVideoResize(video)"
+    ></video>
+  </div>
+</ng-container>

@@ -6,7 +6,10 @@ import { TranslocoDirective } from '@jsverse/transloco';
 import { LANGUAGES, type AppMode, type Language } from '../../../../shared/settings';
 import { SettingsService } from '../core/settings.service';
 import { StudentHome } from '../student/student-home';
+import { StudentSession } from '../student/student-session.service';
+import { SessionViewer } from '../teacher/session-viewer';
 import { TeacherHome } from '../teacher/teacher-home';
+import { TeacherSession } from '../teacher/teacher-session.service';
 
 const LANGUAGE_NAMES: Record<Language, string> = { en: 'English', ru: 'Русский', uk: 'Українська' };
 
@@ -17,6 +20,7 @@ const LANGUAGE_NAMES: Record<Language, string> = { en: 'English', ru: 'Русс�
     MatButtonToggleModule,
     MatSelectModule,
     TranslocoDirective,
+    SessionViewer,
     StudentHome,
     TeacherHome,
   ],
@@ -26,10 +30,18 @@ const LANGUAGE_NAMES: Record<Language, string> = { en: 'English', ru: 'Русс�
 })
 export class Shell {
   private readonly settingsService = inject(SettingsService);
+  private readonly studentSession = inject(StudentSession);
+  private readonly teacherSession = inject(TeacherSession);
 
   protected readonly languages = LANGUAGES.map((code) => ({ code, name: LANGUAGE_NAMES[code] }));
   protected readonly mode = computed(() => this.settingsService.settings().mode);
   protected readonly language = computed(() => this.settingsService.settings().language);
+
+  protected readonly viewing = computed(() => this.teacherSession.state().phase === 'active');
+  protected readonly inSession = computed(
+    () =>
+      this.teacherSession.state().phase !== 'idle' || this.studentSession.state().phase !== 'idle',
+  );
 
   protected setMode(mode: AppMode): void {
     void this.settingsService.update({ mode });
