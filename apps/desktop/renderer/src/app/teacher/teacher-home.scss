@@ -1,0 +1,14 @@
+.hint,
+.soon {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.card {
+  max-width: 560px;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  padding-top: 16px;
+}

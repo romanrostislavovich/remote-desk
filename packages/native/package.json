@@ -1,0 +1,25 @@
+{
+  "name": "@remote-desk/native",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "napi": {
+    "binaryName": "remote-desk-native",
+    "targets": [
+      "x86_64-pc-windows-msvc",
+      "aarch64-pc-windows-msvc",
+      "x86_64-apple-darwin",
+      "aarch64-apple-darwin"
+    ]
+  },
+  "scripts": {
+    "build:native": "napi build --platform --release",
+    "build:native:debug": "napi build --platform",
+    "test:native": "cargo test && node test/smoke.cjs"
+  },
+  "devDependencies": {
+    "@napi-rs/cli": "^3.12.0"
+  }
+}

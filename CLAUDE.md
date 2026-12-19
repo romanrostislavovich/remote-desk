@@ -20,3 +20,22 @@ All project docs live in `docs/` (start with `README.md`); decisions in `docs/ad
 
 Electron + Angular (renderer) · Rust/napi-rs (`packages/native`) · Fastify + ws + SQLite (`apps/server`) ·
 zod protocol (`packages/protocol`) · coturn · pnpm workspaces.
+
+## Commands
+
+```bash
+pnpm install                 # pnpm 12; install-script allowlist: allowBuilds in pnpm-workspace.yaml
+pnpm dev                     # server (tsx watch :8080) + desktop (ng serve :4200 + Electron)
+pnpm --filter @remote-desk/desktop dev:second   # second app instance (--profile=second)
+pnpm build | typecheck | test | lint | format:check | i18n:check
+pnpm --filter @remote-desk/native build:native  # Rust addon; blocked locally by Smart App Control (see ADR-0003)
+docker compose -f infra/docker-compose.dev.yml up --build   # server + coturn
+```
+
+## Gotchas
+
+- TypeScript is pinned to 6.0.x (Angular 22 / typescript-eslint do not support TS 7 yet).
+- zod 4 applies `.default()` inside `.partial()` — never use defaults in patch schemas.
+- The native addon is optional at runtime: the app must work (and show "unavailable") without it.
+- Smart App Control on the dev machine blocks unsigned binaries (cargo build scripts, .node): do not try to
+  bypass it; use CI or ask the user.

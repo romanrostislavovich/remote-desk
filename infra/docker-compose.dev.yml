@@ -1,0 +1,36 @@
+# Local development stack: signaling server + coturn.
+# Usage: docker compose -f infra/docker-compose.dev.yml up --build
+name: remote-desk-dev
+
+services:
+  server:
+    build:
+      context: ..
+      dockerfile: apps/server/Dockerfile
+    environment:
+      PORT: 8080
+      LOG_LEVEL: debug
+      NODE_ENV: production
+      TURN_SECRET: ${TURN_SECRET:-dev-turn-secret-change-me}
+    ports:
+      - '8080:8080'
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:8080/health']
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  coturn:
+    image: coturn/coturn:latest
+    command:
+      [
+        '-c',
+        '/etc/coturn/turnserver.conf',
+        '--static-auth-secret=${TURN_SECRET:-dev-turn-secret-change-me}',
+      ]
+    volumes:
+      - ./coturn/turnserver.dev.conf:/etc/coturn/turnserver.conf:ro
+    ports:
+      - '3478:3478/udp'
+      - '3478:3478/tcp'
+      - '49160-49200:49160-49200/udp'

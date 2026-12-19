@@ -7,16 +7,16 @@
 
 ## Фаза 0 — Фундамент
 
-- [ ] Монорепо: pnpm workspaces, TS, ESLint + Prettier, Vitest, `LICENSE` (MIT).
-- [ ] `apps/desktop`: Electron (main/preload) + Angular renderer, пустой экран с переключателем Student/Teacher.
-- [ ] Transloco: en/ru/uk, переключатель языка, скрипт проверки отсутствующих ключей.
-- [ ] `packages/native`: каркас napi-rs (одна функция `getDisplays()` для проверки цепочки сборки).
-- [ ] `apps/server`: Fastify `/health`.
-- [ ] `packages/protocol`: первые схемы.
-- [ ] `infra/docker-compose.dev.yml` (server + coturn).
-- [ ] GitHub Actions: lint + test + build (Windows, macOS).
-- [ ] `.claude/agents/*` и `.claude/skills/*` — все из [08](08-skills-and-agents.md).
-- [ ] Брендинг: имя RemoteDesk, логотип/иконка, палитра (агент `designer`).
+- [x] Монорепо: pnpm workspaces, TS, ESLint + Prettier, Vitest, `LICENSE` (MIT).
+- [x] `apps/desktop`: Electron (main/preload) + Angular renderer, пустой экран с переключателем Student/Teacher.
+- [x] Transloco: en/ru/uk, переключатель языка, скрипт проверки отсутствующих ключей.
+- [~] `packages/native`: каркас napi-rs (`getDisplays()`). Код написан. Локальная сборка заблокирована Smart App Control, поэтому проверка идёт в CI (см. ADR-0003).
+- [x] `apps/server`: Fastify `/health`.
+- [x] `packages/protocol`: первые схемы.
+- [x] `infra/docker-compose.dev.yml` (server + coturn).
+- [x] GitHub Actions: lint + test + build (Windows, macOS).
+- [x] `.claude/agents/*` и `.claude/skills/*` — все из [08](08-skills-and-agents.md).
+- [x] Брендинг: имя RemoteDesk, логотип/иконка, палитра (агент `designer`).
 
 **Демо:** `pnpm dev` поднимает сервер и приложение; язык переключается.
 

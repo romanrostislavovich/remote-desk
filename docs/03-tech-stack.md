@@ -24,7 +24,8 @@
 | Упаковка | electron-builder: Windows NSIS (x64, arm64 опционально), macOS dmg (ad-hoc) |
 | Автообновление | electron-updater + GitHub Releases (только Windows, см. ADR-0003) |
 | Подпись Windows | SignPath Foundation (бесплатно для OSS), см. [ADR-0003](adr/0003-code-signing.md) |
-| Монорепо | pnpm workspaces (+ Turborepo, если сборка станет медленной) |
+| Монорепо | pnpm 12 workspaces (+ Turborepo, если сборка станет медленной). Разрешённые install-скрипты — `allowBuilds` в `pnpm-workspace.yaml` |
+| TypeScript | **6.0.x**: Angular 22 и typescript-eslint пока не поддерживают TS 7 |
 | Тесты | Vitest (TS), `cargo test` (Rust), Playwright for Electron (UI e2e) |
 | Линт | ESLint (angular-eslint) + Prettier, `clippy` + `rustfmt` |
 | CI | GitHub Actions: lint/test, сборка Windows + macOS, подпись, релиз |
