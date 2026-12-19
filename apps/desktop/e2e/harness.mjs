@@ -4,12 +4,14 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const desktopDir = join(dirname(fileURLToPath(import.meta.url)), '..');
 const serverDir = join(desktopDir, '../server');
-const electron = createRequire(import.meta.url)('electron');
+/** A packaged app given with `--app=<path>`, or Electron with the local build. */
+const packaged = process.argv.find((a) => a.startsWith('--app='))?.slice('--app='.length);
+const executable = packaged ? resolve(packaged) : createRequire(import.meta.url)('electron');
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -141,11 +143,11 @@ export class Stand {
   async startApp(name) {
     const debugPort = this.#nextDebugPort++;
     const args = [
-      '.',
+      ...(packaged ? [] : ['.']),
       `--user-data-dir=${join(this.#dir, name)}`,
       `--remote-debugging-port=${debugPort}`,
     ];
-    const child = this.#run(electron, args, { cwd: desktopDir });
+    const child = this.#run(executable, args, { cwd: desktopDir });
     const isOverlay = (url) => url.includes('view=banner') || url.includes('session-frame');
     return {
       child,
