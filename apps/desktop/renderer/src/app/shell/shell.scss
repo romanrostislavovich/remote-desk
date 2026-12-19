@@ -1,0 +1,36 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.toolbar {
+  gap: 12px;
+  background: var(--mat-sys-surface-container);
+}
+
+.logo {
+  display: block;
+  flex: none;
+}
+
+.brand {
+  font: var(--mat-sys-title-large);
+  font-family: var(--mat-sys-title-large-font);
+  font-weight: 600;
+  letter-spacing: -0.2px;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.language {
+  width: 160px;
+}
+
+.content {
+  flex: 1;
+  overflow: auto;
+  padding: 24px;
+}

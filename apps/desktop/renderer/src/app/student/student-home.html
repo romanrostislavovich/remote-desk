@@ -1,0 +1,31 @@
+<ng-container *transloco="let t">
+  <p class="hint">{{ t('mode.studentHint') }}</p>
+
+  <mat-card appearance="outlined" class="card">
+    <mat-card-header>
+      <mat-card-title>{{ t('student.title') }}</mat-card-title>
+    </mat-card-header>
+    <mat-card-content class="credentials">
+      <div>
+        <div class="label">{{ t('student.deviceId') }}</div>
+        <div class="value">— — —</div>
+      </div>
+      <div>
+        <div class="label">{{ t('student.password') }}</div>
+        <div class="value">— — —</div>
+      </div>
+      <p class="placeholder">{{ t('student.placeholder') }}</p>
+    </mat-card-content>
+  </mat-card>
+
+  <p class="status">
+    {{ t('status.native') }}:
+    @if (displays.value(); as result) {
+      @if (result.available) {
+        v{{ result.nativeVersion }} · {{ t('status.displays', { count: result.displays.length }) }}
+      } @else {
+        {{ t('status.nativeUnavailable') }} <span class="reason">({{ result.reason }})</span>
+      }
+    }
+  </p>
+</ng-container>

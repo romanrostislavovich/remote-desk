@@ -1,0 +1,44 @@
+{
+  "name": "@remote-desk/desktop",
+  "productName": "RemoteDesk",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "RemoteDesk desktop app (student & teacher modes)",
+  "main": "dist/electron/main.js",
+  "scripts": {
+    "dev": "concurrently -k -n ui,electron-build,electron -c magenta,yellow,green \"pnpm dev:ui\" \"pnpm dev:electron-build\" \"pnpm dev:electron\"",
+    "dev:ui": "ng serve --port 4200",
+    "dev:electron-build": "node scripts/build-electron.mjs --watch",
+    "dev:electron": "wait-on http-get://localhost:4200 file:dist/electron/main.js file:dist/electron/preload.js && electron . --dev-url=http://localhost:4200",
+    "dev:second": "electron . --dev-url=http://localhost:4200 --profile=second",
+    "build": "ng build && node scripts/build-electron.mjs",
+    "start": "electron .",
+    "typecheck": "tsc -p tsconfig.electron.json --noEmit && tsc -p renderer/tsconfig.app.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@angular/cdk": "^22.3.4",
+    "@angular/common": "^22.3.4",
+    "@angular/compiler": "^22.3.4",
+    "@angular/core": "^22.3.4",
+    "@angular/forms": "^22.3.4",
+    "@angular/material": "^22.3.4",
+    "@angular/platform-browser": "^22.3.4",
+    "@jsverse/transloco": "^8.4.1",
+    "@remote-desk/i18n": "workspace:*",
+    "@remote-desk/native": "workspace:*",
+    "@remote-desk/protocol": "workspace:*",
+    "rxjs": "^7.8.2",
+    "tslib": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@angular/build": "^22.3.2",
+    "@angular/cli": "^22.3.2",
+    "@angular/compiler-cli": "^22.3.4",
+    "electron": "^45.8.2",
+    "esbuild": "^0.28.2",
+    "wait-on": "^9.5.1"
+  }
+}

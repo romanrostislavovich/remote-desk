@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>RemoteDesk</title>
+  <rect width="64" height="64" rx="14" fill="#0f766e"/>
+  <rect x="9" y="11" width="46" height="34" rx="6" fill="none" stroke="#fff" stroke-width="4"/>
+  <path d="M17 21l7 6-7 6M28 34h7" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M38 29v23l6-5.5 4 8.5 4.5-2-4-8.5H56z" fill="#f5a524" stroke="#0f766e" stroke-width="3" stroke-linejoin="round" paint-order="stroke"/>
+</svg>

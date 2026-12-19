@@ -1,0 +1,34 @@
+{
+  "app": {
+    "name": "RemoteDesk",
+    "tagline": "Remote help for programming lessons"
+  },
+  "mode": {
+    "label": "Mode",
+    "student": "Student",
+    "teacher": "Teacher",
+    "studentHint": "Share your screen with your teacher and let them help you.",
+    "teacherHint": "Connect to a student's computer by ID and one-time password."
+  },
+  "settings": {
+    "language": "Language"
+  },
+  "student": {
+    "title": "Your device",
+    "deviceId": "Device ID",
+    "password": "One-time password",
+    "placeholder": "Available after connecting to the server"
+  },
+  "teacher": {
+    "title": "Connect to a student",
+    "deviceId": "Student device ID",
+    "password": "One-time password",
+    "connect": "Connect",
+    "comingSoon": "Connection will be available in the next phases."
+  },
+  "status": {
+    "native": "Native module",
+    "displays": "{{count}} display(s) detected",
+    "nativeUnavailable": "Native module is not available"
+  }
+}

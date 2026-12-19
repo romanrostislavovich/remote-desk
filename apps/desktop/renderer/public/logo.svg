@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 64" role="img" aria-labelledby="rd-logo-title">
+  <title id="rd-logo-title">RemoteDesk</title>
+  <style>
+    .rd-word { font-family: 'Segoe UI Variable Display', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif; font-size: 36px; font-weight: 600; letter-spacing: -0.5px; }
+    .rd-remote { fill: #181c1c; }
+    .rd-desk { fill: #006a63; }
+    @media (prefers-color-scheme: dark) {
+      .rd-remote { fill: #e0e3e1; }
+      .rd-desk { fill: #80d5cb; }
+    }
+  </style>
+  <rect width="64" height="64" rx="14" fill="#0f766e"/>
+  <rect x="9" y="11" width="46" height="34" rx="6" fill="none" stroke="#fff" stroke-width="4"/>
+  <path d="M17 21l7 6-7 6M28 34h7" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M38 29v23l6-5.5 4 8.5 4.5-2-4-8.5H56z" fill="#f5a524" stroke="#0f766e" stroke-width="3" stroke-linejoin="round" paint-order="stroke"/>
+  <text class="rd-word" x="80" y="45"><tspan class="rd-remote">Remote</tspan><tspan class="rd-desk">Desk</tspan></text>
+</svg>

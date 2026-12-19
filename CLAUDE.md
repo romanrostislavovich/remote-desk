@@ -1,0 +1,41 @@
+# CLAUDE.md
+
+Project: **RemoteDesk** — remote control of a student's computer for teaching programming.
+All project docs live in `docs/` (start with `README.md`); decisions in `docs/adr/`.
+
+## Working rules
+
+- **Ask clarifying questions before any implementation** and wait for answers.
+  Do not start coding a feature/phase until its related questions in `docs/09-open-questions.md` are closed.
+- Record decisions in `docs/` (or an ADR in `docs/adr/`) and mark the question ✅.
+- Talk to the user in **Russian**. Code, comments, commits, agent/skill files: **English**.
+- UI strings only via Transloco keys, always in all three languages: `en` (default), `ru`, `uk`.
+- Any message change goes through `packages/protocol` first, then `docs/04-protocol.md`, then both sides.
+- Never weaken student safety: consent per session, no unattended access, visible session frame/banner,
+  disconnect hotkey, no video/input before `auth.ok`.
+- One roadmap phase (`docs/07-roadmap.md`) = one branch = one PR.
+- License: MIT. Do not copy code from RustDesk (AGPL) — ideas only.
+
+## Stack (see docs/03-tech-stack.md)
+
+Electron + Angular (renderer) · Rust/napi-rs (`packages/native`) · Fastify + ws + SQLite (`apps/server`) ·
+zod protocol (`packages/protocol`) · coturn · pnpm workspaces.
+
+## Commands
+
+```bash
+pnpm install                 # pnpm 12; install-script allowlist: allowBuilds in pnpm-workspace.yaml
+pnpm dev                     # server (tsx watch :8080) + desktop (ng serve :4200 + Electron)
+pnpm --filter @remote-desk/desktop dev:second   # second app instance (--profile=second)
+pnpm build | typecheck | test | lint | format:check | i18n:check
+pnpm --filter @remote-desk/native build:native  # Rust addon; blocked locally by Smart App Control (see ADR-0003)
+docker compose -f infra/docker-compose.dev.yml up --build   # server + coturn
+```
+
+## Gotchas
+
+- TypeScript is pinned to 6.0.x (Angular 22 / typescript-eslint do not support TS 7 yet).
+- zod 4 applies `.default()` inside `.partial()` — never use defaults in patch schemas.
+- The native addon is optional at runtime: the app must work (and show "unavailable") without it.
+- Smart App Control on the dev machine blocks unsigned binaries (cargo build scripts, .node): do not try to
+  bypass it; use CI or ask the user.
