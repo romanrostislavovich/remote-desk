@@ -12,6 +12,8 @@ export const SessionEndReasonSchema = z.enum([
   'consent-timeout',
   'connection-failed',
   'capture-failed',
+  /** Every monitor the student has allowed was disconnected. */
+  'screen-removed',
 ]);
 
 export const SessionRequestSchema = z.object({

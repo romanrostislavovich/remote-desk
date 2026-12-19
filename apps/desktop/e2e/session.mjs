@@ -91,6 +91,8 @@ async function run() {
   await ended();
   step('viewing, the student disconnects with the banner');
 
+  await checkMonitors({ student, s, t, request, picture, ended });
+
   const { control } = await s.eval('remoteDesk.getCapabilities()');
   if (control) await checkControl({ student, s, t, request, picture, ended });
   else if (expectControl) assert.fail('Control is not available: is the native addon built?');
@@ -112,6 +114,78 @@ async function run() {
   await s.hasText('The connection was lost');
   await ended();
   step('a crash of the teacher app ends the session');
+}
+
+async function checkMonitors({ student, s, t, request, picture, ended }) {
+  await request();
+  const boxes = await s.eval(`[...document.querySelectorAll('mat-checkbox')].map((box) => ({
+    checked: box.querySelector('input').checked,
+    size: box.textContent.match(/(\\d+)×(\\d+)/).slice(1).map(Number),
+    name: box.textContent.match(/Monitor \\d+/)[0],
+  }))`);
+  if (boxes.length < 2) {
+    await s.click('Decline');
+    await t.hasText('The student declined');
+    console.log('- monitors are skipped: this computer has only one');
+    return;
+  }
+  assert.equal(boxes.filter((b) => b.checked).length, 1, 'only the main monitor is checked');
+  const main = boxes.find((b) => b.checked);
+  const other = boxes.find((b) => !b.checked);
+  await s.eval(`document.querySelectorAll('mat-checkbox input')[${boxes.indexOf(other)}].click()`);
+  await s.click('View only');
+  const shows = (box) =>
+    until(`the picture of ${box.name}`, async () => {
+      const { width, height } = await picture();
+      const bright = (await student.brightFrames()).filter(Boolean).length;
+      const named = await t.eval(`[...document.querySelectorAll('.toolbar button')]
+        .some((b) => b.textContent.trim() === ${JSON.stringify(box.name)})`);
+      return named && bright === 1 && width === box.size[0] && height === box.size[1];
+    });
+  await shows(main);
+
+  const select = async (from, to) => {
+    await t.click(from.name);
+    const items = await until('the thumbnails', () =>
+      t.eval(`(() => {
+        const items = [...document.querySelectorAll('.rd-screens-menu [mat-menu-item]')];
+        const loaded = items.every((i) => i.querySelector('img')?.naturalWidth > 0);
+        return items.length && loaded ? items.length : 0;
+      })()`),
+    );
+    assert.equal(items, 2, 'only the allowed monitors are offered');
+    // On top of everything, also in full screen; false while the menu is still opening.
+    await until('the menu to be clickable', () =>
+      t.eval(`(() => {
+        const item = [...document.querySelectorAll('.rd-screens-menu [mat-menu-item]')]
+          .find((i) => i.textContent.includes(${JSON.stringify(to.name)}));
+        const r = item.getBoundingClientRect();
+        const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        if (!item.contains(top)) return false;
+        item.click();
+        return true;
+      })()`),
+    );
+    const started = Date.now();
+    await shows(to);
+    console.log(`  ${from.name} -> ${to.name}: ${Date.now() - started} ms`);
+  };
+  await select(main, other);
+  await t.click('Full screen');
+  await until('full screen', () => t.eval('!!document.fullscreenElement'));
+  await select(other, main);
+  await t.click('Exit full screen');
+
+  if (boxes.length > 2) {
+    // Even the student's own page cannot show a monitor without the consent.
+    const thumbnails = await s.eval('remoteDesk.getThumbnails()');
+    assert.equal(thumbnails.length, 2);
+  }
+  await t.click('Disconnect');
+  await s.hasText('The teacher ended the session');
+  await ended();
+  assert.deepEqual(await s.eval('remoteDesk.getThumbnails()'), []);
+  step('switching between the allowed monitors');
 }
 
 async function checkControl({ student, s, t, request, picture, ended }) {

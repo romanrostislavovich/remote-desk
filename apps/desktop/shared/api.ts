@@ -4,6 +4,7 @@ import type {
   IceServer,
   InputEvent,
   RtcMessage,
+  ScreenInfo,
   SessionEndReason,
 } from '@remote-desk/protocol';
 import type { Settings, SettingsPatch } from './settings';
@@ -51,9 +52,35 @@ export interface ConnectionState {
   hasTeacherKey: boolean;
 }
 
+export interface ScreensState {
+  /** All monitors while the student decides, then only the allowed ones. */
+  screens: ScreenInfo[];
+  /** The monitor to show; null until the student has agreed. */
+  activeId: string | null;
+}
+
+/** The student's decision. */
+export interface Consent {
+  access: ControlMode;
+  /** Monitors the teacher may see. */
+  screenIds: string[];
+}
+
+/** What the student has really given. */
+export interface Grant extends ScreensState {
+  access: ControlMode;
+}
+
+export interface ScreenThumbnail {
+  screenId: string;
+  /** JPEG data URL. */
+  image: string;
+}
+
 /** What the main process tells the renderer about the current session. */
 export type SessionEvent =
-  | { type: 'incoming'; teacherName: string }
+  | { type: 'incoming'; teacherName: string; screens: ScreenInfo[] }
+  | ({ type: 'screens' } & ScreensState)
   | { type: 'ready'; sessionId: string; iceServers: IceServer[] }
   | { type: 'signal'; message: RtcMessage }
   | { type: 'ended'; reason: SessionEndReason }
@@ -85,13 +112,17 @@ export interface RemoteDeskApi {
   /** Teacher: ask a student device for a session. */
   requestSession(deviceId: string): Promise<void>;
   /**
-   * Student: answer the incoming request with the access to give, or null to decline.
+   * Student: answer the incoming request, null to decline.
    * Resolves once the session is active, i.e. the frame, the banner and the hotkey are in place
-   * and screen capture is allowed, to the access really given; null if there is no session.
+   * and screen capture is allowed; to null if there is no session.
    */
-  respondToSession(access: ControlMode | null): Promise<ControlMode | null>;
+  respondToSession(consent: Consent | null): Promise<Grant | null>;
   /** Student: the teacher wants to switch the mode. Resolves to the mode that is in effect. */
   setControlMode(mode: ControlMode): Promise<ControlMode>;
+  /** Student: the teacher wants another monitor. Answered with a `screens` event if allowed. */
+  selectScreen(screenId: string): Promise<void>;
+  /** Student: pictures of the allowed monitors; empty without an active session. */
+  getThumbnails(): Promise<ScreenThumbnail[]>;
   /** Student: input of the teacher. The main process decides whether to apply it. */
   sendInput(event: InputEvent): void;
   endSession(reason: SessionEndReason): Promise<void>;
@@ -116,6 +147,8 @@ export const IPC = {
   requestSession: 'session:request',
   respondToSession: 'session:respond',
   setControlMode: 'session:set-mode',
+  selectScreen: 'session:select-screen',
+  getThumbnails: 'session:get-thumbnails',
   sendInput: 'session:input',
   endSession: 'session:end',
   sendSignal: 'session:signal',

@@ -21,7 +21,7 @@ function setup(rect = { x: 0, y: 0, width: 1920, height: 1080 }) {
     native,
     input: new InputController(
       () => native,
-      () => rect,
+      (id) => (id === '1' ? rect : null),
     ),
   };
 }
@@ -29,9 +29,9 @@ function setup(rect = { x: 0, y: 0, width: 1920, height: 1080 }) {
 describe('InputController', () => {
   it('maps the position to pixels, also on a monitor with negative coordinates', () => {
     const { calls, input } = setup({ x: -2560, y: -240, width: 2560, height: 1440 });
-    input.handle({ t: 'pm', x: 0, y: 0, n: 0 });
-    input.handle({ t: 'pm', x: 0.5, y: 0.5, n: 1 });
-    input.handle({ t: 'pm', x: 1, y: 1, n: 2 });
+    input.handle({ t: 'pm', s: '1', x: 0, y: 0, n: 0 });
+    input.handle({ t: 'pm', s: '1', x: 0.5, y: 0.5, n: 1 });
+    input.handle({ t: 'pm', s: '1', x: 1, y: 1, n: 2 });
     expect(calls).toEqual([
       ['move', -2560, -240],
       ['move', -1280, 480],
@@ -41,9 +41,17 @@ describe('InputController', () => {
 
   it('drops a move that arrives after a newer event', () => {
     const { calls, input } = setup();
-    input.handle({ t: 'pd', b: 0, x: 0.5, y: 0.5, n: 5 });
-    input.handle({ t: 'pm', x: 0, y: 0, n: 4 });
+    input.handle({ t: 'pd', s: '1', b: 0, x: 0.5, y: 0.5, n: 5 });
+    input.handle({ t: 'pm', s: '1', x: 0, y: 0, n: 4 });
     expect(calls).toEqual([['button', 0, true, 960, 540]]);
+  });
+
+  it('ignores clicks on the picture of another monitor', () => {
+    const { calls, input } = setup();
+    input.handle({ t: 'pd', b: 0, s: '2', x: 0.5, y: 0.5, n: 9 });
+    expect(calls).toEqual([]);
+    input.handle({ t: 'pm', s: '1', x: 0, y: 0, n: 1 });
+    expect(calls).toHaveLength(1);
   });
 
   it('releases everything that is pressed, once', () => {
@@ -51,7 +59,7 @@ describe('InputController', () => {
     input.handle({ t: 'kd', code: 'ControlLeft' });
     input.handle({ t: 'kd', code: 'KeyS' });
     input.handle({ t: 'ku', code: 'KeyS' });
-    input.handle({ t: 'pd', b: 2, x: 0, y: 0, n: 0 });
+    input.handle({ t: 'pd', s: '1', b: 2, x: 0, y: 0, n: 0 });
     calls.length = 0;
     input.handle({ t: 'release-all' });
     expect(calls).toEqual([
@@ -61,16 +69,16 @@ describe('InputController', () => {
     calls.length = 0;
     input.releaseAll();
     input.handle({ t: 'ku', code: 'ControlLeft' });
-    input.handle({ t: 'pu', b: 2, x: 0, y: 0, n: 1 });
+    input.handle({ t: 'pu', s: '1', b: 2, x: 0, y: 0, n: 1 });
     expect(calls).toEqual([]);
   });
 
   it('accepts a new session after reset', () => {
     const { calls, input } = setup();
-    input.handle({ t: 'pm', x: 0, y: 0, n: 100 });
+    input.handle({ t: 'pm', s: '1', x: 0, y: 0, n: 100 });
     input.reset();
     calls.length = 0;
-    input.handle({ t: 'pm', x: 0, y: 0, n: 0 });
+    input.handle({ t: 'pm', s: '1', x: 0, y: 0, n: 0 });
     expect(calls).toHaveLength(1);
   });
 

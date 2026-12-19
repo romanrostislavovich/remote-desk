@@ -1,9 +1,16 @@
 import type { InputEvent } from '@remote-desk/protocol';
 import { mapCode, toScreenPosition, WheelAccumulator } from './input-mapping';
 
+/**
+ * Never starts again, not even for another monitor: the student drops moves with a lower number.
+ */
+let sequence = 0;
+
 export interface InputCaptureOptions {
   send: (event: InputEvent) => void;
   swapModifiers: boolean;
+  /** Monitor in the picture. */
+  screenId: string;
   /** The teacher's computer is a Mac, whose key events have gaps that need a workaround. */
   isMac: boolean;
 }
@@ -16,7 +23,6 @@ export class InputCapture {
   private readonly abort = new AbortController();
   private readonly wheel = new WheelAccumulator();
   private readonly pressedButtons = new Set<number>();
-  private sequence = 0;
 
   constructor(
     private readonly video: HTMLVideoElement,
@@ -61,21 +67,35 @@ export class InputCapture {
     const position = this.position(event, false);
     if (!position || event.button > 4) return;
     this.pressedButtons.add(event.button);
-    this.options.send({ t: 'pd', b: event.button, ...position, n: this.sequence++ });
+    this.options.send({
+      t: 'pd',
+      b: event.button,
+      s: this.options.screenId,
+      ...position,
+      n: sequence++,
+    });
   }
 
   private onMouseMove(event: MouseEvent): void {
     const dragging = this.pressedButtons.size > 0;
     if (!dragging && event.target !== this.video) return;
     const position = this.position(event, dragging);
-    if (position) this.options.send({ t: 'pm', ...position, n: this.sequence++ });
+    if (position)
+      this.options.send({ t: 'pm', s: this.options.screenId, ...position, n: sequence++ });
   }
 
   private onMouseUp(event: MouseEvent): void {
     if (!this.pressedButtons.delete(event.button)) return;
     event.preventDefault();
     const position = this.position(event, true);
-    if (position) this.options.send({ t: 'pu', b: event.button, ...position, n: this.sequence++ });
+    if (position)
+      this.options.send({
+        t: 'pu',
+        b: event.button,
+        s: this.options.screenId,
+        ...position,
+        n: sequence++,
+      });
   }
 
   private onWheel(event: WheelEvent): void {

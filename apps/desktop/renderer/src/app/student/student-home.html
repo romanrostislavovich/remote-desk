@@ -56,6 +56,28 @@
         </mat-card-header>
         <mat-card-content>
           <p id="consent-text">{{ t('student.incomingText') }}</p>
+          @if (state.screens.length > 1) {
+            <fieldset class="screens">
+              <legend>{{ t('student.chooseScreens') }}</legend>
+              @for (screen of state.screens; track screen.id) {
+                <mat-checkbox
+                  [checked]="selectedScreens().includes(screen.id)"
+                  (change)="session.toggleScreen(screen.id, $event.checked)"
+                >
+                  {{ t('screen.monitor', { number: screen.number }) }}
+                  <span class="hint">
+                    · {{ screen.width }}×{{ screen.height }}
+                    @if (screen.label) {
+                      · {{ screen.label }}
+                    }
+                    @if (screen.primary) {
+                      · {{ t('screen.main') }}
+                    }
+                  </span>
+                </mat-checkbox>
+              }
+            </fieldset>
+          }
           @if (capabilities.value()?.control === false) {
             <p class="hint">{{ t('student.controlUnavailable') }}</p>
           }
@@ -64,11 +86,21 @@
           <button mat-button type="button" (click)="session.decline()">
             {{ t('student.decline') }}
           </button>
-          <button mat-stroked-button type="button" (click)="session.accept('view-only')">
+          <button
+            mat-stroked-button
+            type="button"
+            [disabled]="!selectedScreens().length"
+            (click)="session.accept('view-only', selectedScreens())"
+          >
             {{ t('student.allowView') }}
           </button>
           @if (capabilities.value()?.control) {
-            <button mat-flat-button type="button" (click)="session.accept('control')">
+            <button
+              mat-flat-button
+              type="button"
+              [disabled]="!selectedScreens().length"
+              (click)="session.accept('control', selectedScreens())"
+            >
               {{ t('student.allowControl') }}
             </button>
           }
@@ -91,6 +123,9 @@
         </mat-card-header>
         <mat-card-content>
           <p>{{ t('student.activeText') }}</p>
+          @if (state.screens.length > 1) {
+            <p>{{ t('student.activeFrame') }}</p>
+          }
         </mat-card-content>
         <mat-card-actions align="end">
           <button mat-flat-button type="button" (click)="session.disconnect()">

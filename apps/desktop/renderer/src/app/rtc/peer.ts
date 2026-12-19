@@ -11,7 +11,9 @@ import {
   type IceServer,
   type InputEvent,
   type RtcMessage,
+  type ScreenInfo,
 } from '@remote-desk/protocol';
+import type { ScreensState, ScreenThumbnail } from '../../../../shared/api';
 
 /** Enough for sharp text at 1080p–1440p; WebRTC goes lower on its own when the network is slow. */
 const MAX_VIDEO_BITRATE = 8_000_000;
@@ -83,8 +85,13 @@ abstract class Peer {
   }
 }
 
-function sendControl(channel: RTCDataChannel, message: ControlMessage): void {
-  channel.send(JSON.stringify(message));
+function sendControl(channel: RTCDataChannel | null, message: ControlMessage): void {
+  if (channel?.readyState === 'open') channel.send(JSON.stringify(message));
+}
+
+function screensList(screens: ScreenInfo[], activeId: string | null): ControlMessage {
+  if (activeId === null) throw new Error('No monitor is shared');
+  return { type: 'screens.list', screens, activeId };
 }
 
 /** Teacher side: makes the offer and receives the screen. */
@@ -123,10 +130,8 @@ export class TeacherPeer extends Peer {
     });
   }
 
-  setMode(mode: ControlMode): void {
-    if (this.control.readyState === 'open') {
-      sendControl(this.control, { type: 'control.mode', mode });
-    }
+  send(message: ControlMessage): void {
+    sendControl(this.control, message);
   }
 
   sendInput(event: InputEvent): void {
@@ -149,11 +154,14 @@ export class TeacherPeer extends Peer {
 export class StudentPeer extends Peer {
   private channel: RTCDataChannel | null = null;
   private sender: RTCRtpSender | null = null;
-  private pending: { track: MediaStreamTrack; auth: AuthOk } | null = null;
+  private pending: { track: MediaStreamTrack; screens: ScreensState; auth: AuthOk } | null = null;
 
   constructor(
     options: PeerOptions & {
       onMode: (mode: ControlMode) => void;
+      /** Not filtered here either: the student may not have allowed this monitor. */
+      onSelectScreen: (screenId: string) => void;
+      onGetThumbnails: () => void;
       /** Not filtered here: the main process checks the permission for every event. */
       onInput: (event: InputEvent) => void;
     },
@@ -175,6 +183,8 @@ export class StudentPeer extends Peer {
       listen((data) => {
         const message = parse(ControlMessageSchema, data);
         if (message?.type === 'control.mode') options.onMode(message.mode);
+        if (message?.type === 'screens.select') options.onSelectScreen(message.screenId);
+        if (message?.type === 'screens.get-thumbnails') options.onGetThumbnails();
       });
       const onOpen = (): void => {
         this.channel = channel;
@@ -187,9 +197,39 @@ export class StudentPeer extends Peer {
   }
 
   /** Call only after consent: announces it and then starts sending the track. */
-  share(track: MediaStreamTrack, auth: AuthOk): void {
-    this.pending = { track, auth };
+  share(track: MediaStreamTrack, screens: ScreensState, auth: AuthOk): void {
+    this.pending = { track, screens, auth };
     this.startSharing();
+  }
+
+  /** Another monitor (`track`) or only another list of monitors (null). */
+  update(track: MediaStreamTrack | null, screens: ScreensState): void {
+    if (this.pending) {
+      if (track) this.pending.track.stop();
+      this.pending = { ...this.pending, track: track ?? this.pending.track, screens };
+      return;
+    }
+    this.enqueue(async () => {
+      const previous = this.sender?.track;
+      if (track) {
+        await this.sender?.replaceTrack(track);
+        previous?.stop();
+      }
+      // After the picture: from now on the teacher's clicks are meant for this monitor.
+      sendControl(this.channel, screensList(screens.screens, screens.activeId));
+    });
+  }
+
+  sendThumbnails(thumbnails: ScreenThumbnail[]): void {
+    for (const thumbnail of thumbnails) {
+      sendControl(this.channel, { type: 'screens.thumbnail', ...thumbnail });
+    }
+  }
+
+  override close(): void {
+    this.pending?.track.stop();
+    this.sender?.track?.stop();
+    super.close();
   }
 
   protected override async onDescription(message: RtcMessage & { sdp: string }): Promise<void> {
@@ -218,6 +258,8 @@ export class StudentPeer extends Peer {
       parameters.degradationPreference = 'maintain-resolution';
       for (const encoding of parameters.encodings) encoding.maxBitrate = MAX_VIDEO_BITRATE;
       await sender.setParameters(parameters);
+      const { screens, activeId } = pending.screens;
+      sendControl(channel, screensList(screens, activeId));
     });
   }
 }

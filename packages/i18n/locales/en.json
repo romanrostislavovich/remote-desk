@@ -18,7 +18,7 @@
     "deviceId": "Device ID",
     "shareHint": "Tell this ID to your teacher. Nobody can see your screen until you allow it.",
     "incomingTitle": "{{name}} wants to connect to your computer",
-    "incomingText": "The teacher will see everything on your main screen. If you allow control, they can also use your mouse and keyboard. You can stop at any moment.",
+    "incomingText": "The teacher will see everything on the screen you share. If you allow control, they can also use your mouse and keyboard. You can stop at any moment.",
     "decline": "Decline",
     "starting": "Starting screen sharing…",
     "activeTitle": "{{name}} sees your screen",
@@ -27,7 +27,9 @@
     "allowControl": "Allow control",
     "allowView": "View only",
     "controlUnavailable": "Control is not available on this computer, only viewing.",
-    "controlTitle": "{{name}} controls your computer"
+    "controlTitle": "{{name}} controls your computer",
+    "chooseScreens": "Monitors the teacher may see, from left to right:",
+    "activeFrame": "The bright frame marks the monitor the teacher sees now."
   },
   "teacher": {
     "title": "Connect to a student",
@@ -81,7 +83,8 @@
     "peer-disconnected": "The connection was lost.",
     "consent-timeout": "There was no answer to the request.",
     "connection-failed": "Could not establish a direct connection between the computers.",
-    "capture-failed": "Could not start screen sharing."
+    "capture-failed": "Could not start screen sharing.",
+    "screen-removed": "The shared monitor was disconnected."
   },
   "viewer": {
     "video": "Student's screen",
@@ -108,5 +111,9 @@
     "screen": "Screen Recording: to show your screen to the teacher",
     "input": "Accessibility: to let the teacher use the mouse and keyboard",
     "open": "Open settings"
+  },
+  "screen": {
+    "monitor": "Monitor {{number}}",
+    "main": "main"
   }
 }

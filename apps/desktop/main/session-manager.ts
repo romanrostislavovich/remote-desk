@@ -2,10 +2,11 @@ import type {
   ClientMessage,
   ControlMode,
   RtcMessage,
+  ScreenInfo,
   ServerMessage,
   SessionEndReason,
 } from '@remote-desk/protocol';
-import type { SessionEvent } from '../shared/api';
+import type { Consent, Grant, SessionEvent } from '../shared/api';
 
 export const CONSENT_TIMEOUT_MS = 60_000;
 
@@ -14,8 +15,10 @@ export interface Indicators {
   /** Called when a request comes in, so that `show` is instant later. */
   prepare(teacherName: string): void;
   /** Resolves when everything is visible; rejects if the student would not be informed. */
-  show(mode: ControlMode): Promise<void>;
+  show(mode: ControlMode, screenId: string): Promise<void>;
   setMode(mode: ControlMode): void;
+  /** Marks the monitor that the teacher sees. */
+  setScreen(screenId: string): void;
   hide(): void;
 }
 
@@ -27,8 +30,10 @@ export interface SessionManagerOptions {
   setAttention: (needed: boolean) => void;
   /** Whether input can be applied on this computer at all. */
   canControl: () => boolean;
-  /** The teacher may not control any more: release everything that is pressed. */
-  onControlEnd: () => void;
+  /** Control ended or moved to another monitor: release everything that is pressed. */
+  releaseInput: () => void;
+  /** All connected monitors. */
+  listScreens: () => ScreenInfo[];
 }
 
 type Session =
@@ -41,6 +46,9 @@ type Session =
       access: ControlMode;
       /** What the teacher has switched to; never more than `access`. */
       mode: ControlMode;
+      /** Monitors the student has agreed to show. One connected later is not among them. */
+      allowedScreens: ReadonlySet<string>;
+      activeScreen: string | null;
     };
 
 /**
@@ -56,6 +64,20 @@ export class SessionManager {
 
   get captureAllowed(): boolean {
     return this.session?.role === 'student' && this.session.phase === 'active';
+  }
+
+  /** The only monitor that may be captured and receive the pointer; null without consent. */
+  get activeScreenId(): string | null {
+    return this.session?.role === 'student' && this.session.phase === 'active'
+      ? this.session.activeScreen
+      : null;
+  }
+
+  /** Connected monitors that the teacher may see; empty without consent. */
+  get visibleScreens(): ScreenInfo[] {
+    const session = this.session;
+    if (session?.role !== 'student') return [];
+    return this.options.listScreens().filter(({ id }) => session.allowedScreens.has(id));
   }
 
   /** Checked for every single input event. */
@@ -78,21 +100,29 @@ export class SessionManager {
     }
   }
 
-  /** Student: accept the pending request with the given access, or decline it with null. */
-  async respond(access: ControlMode | null): Promise<ControlMode | null> {
+  /** Student: accept the pending request, or decline it with null. */
+  async respond(consent: Consent | null): Promise<Grant | null> {
     const session = this.session;
     if (session?.role !== 'student' || session.phase !== 'pending') return null;
-    if (!access) {
+    if (!consent) {
       this.end('declined');
       return null;
     }
+    const { access, screenIds } = consent;
     session.access = access === 'control' && this.options.canControl() ? 'control' : 'view-only';
     session.mode = session.access;
+    session.allowedScreens = new Set(screenIds);
     session.phase = 'accepting';
     clearTimeout(this.consentTimer);
     this.options.setAttention(false);
+    const first = defaultScreen(this.visibleScreens);
+    if (!first) {
+      this.end('screen-removed');
+      return null;
+    }
+    session.activeScreen = first.id;
     try {
-      await this.options.indicators.show(session.mode);
+      await this.options.indicators.show(session.mode, first.id);
     } catch (err) {
       console.error('Session indicators failed, refusing the session', err);
       if (this.session === session) this.end('capture-failed');
@@ -101,7 +131,34 @@ export class SessionManager {
     // The session may have ended while the indicators were loading.
     if (this.session !== session) return null;
     session.phase = 'active';
-    return session.access;
+    return {
+      access: session.access,
+      screens: this.visibleScreens,
+      activeId: session.activeScreen,
+    };
+  }
+
+  /** Student: the teacher wants to see another monitor. Only the allowed ones are possible. */
+  selectScreen(screenId: string): void {
+    if (this.activeScreenId === null || this.activeScreenId === screenId) return;
+    if (!this.visibleScreens.some(({ id }) => id === screenId)) return;
+    this.activateScreen(screenId);
+    this.emitScreens();
+  }
+
+  /** A monitor was connected, removed or changed. */
+  displaysChanged(): void {
+    const session = this.session;
+    if (session?.role !== 'student') return;
+    if (session.phase !== 'pending') {
+      const screens = this.visibleScreens;
+      if (!screens.some(({ id }) => id === session.activeScreen)) {
+        const next = defaultScreen(screens);
+        if (!next) return this.end('screen-removed');
+        this.activateScreen(next.id);
+      }
+    }
+    this.emitScreens();
   }
 
   /** Student: the teacher switched the mode. Cannot go beyond what the student allowed. */
@@ -112,7 +169,7 @@ export class SessionManager {
       return session.mode;
     }
     session.mode = mode;
-    if (mode === 'view-only') this.options.onControlEnd();
+    if (mode === 'view-only') this.options.releaseInput();
     this.options.indicators.setMode(mode);
     return mode;
   }
@@ -177,11 +234,27 @@ export class SessionManager {
       phase: 'pending',
       access: 'view-only',
       mode: 'view-only',
+      allowedScreens: new Set(),
+      activeScreen: null,
     };
     this.consentTimer = setTimeout(() => this.end('consent-timeout'), CONSENT_TIMEOUT_MS);
     this.options.indicators.prepare(teacherName);
     this.options.setAttention(true);
-    this.options.emit({ type: 'incoming', teacherName });
+    this.options.emit({ type: 'incoming', teacherName, screens: this.options.listScreens() });
+  }
+
+  private activateScreen(screenId: string): void {
+    if (this.session?.role !== 'student') return;
+    this.session.activeScreen = screenId;
+    this.options.releaseInput();
+    this.options.indicators.setScreen(screenId);
+  }
+
+  private emitScreens(): void {
+    if (this.session?.role !== 'student') return;
+    const { phase, activeScreen } = this.session;
+    const screens = phase === 'pending' ? this.options.listScreens() : this.visibleScreens;
+    this.options.emit({ type: 'screens', screens, activeId: activeScreen });
   }
 
   private onReady(message: Extract<ServerMessage, { type: 'session.ready' }>): void {
@@ -200,10 +273,14 @@ export class SessionManager {
     this.session = null;
     clearTimeout(this.consentTimer);
     if (role === 'student') {
-      this.options.onControlEnd();
+      this.options.releaseInput();
       this.options.setAttention(false);
       this.options.indicators.hide();
     }
     this.options.emit({ type: 'ended', reason });
   }
+}
+
+function defaultScreen(screens: ScreenInfo[]): ScreenInfo | undefined {
+  return screens.find(({ primary }) => primary) ?? screens[0];
 }

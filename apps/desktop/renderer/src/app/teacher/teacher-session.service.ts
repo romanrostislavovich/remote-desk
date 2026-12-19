@@ -4,6 +4,7 @@ import type {
   ControlMode,
   InputEvent,
   Os,
+  ScreenInfo,
   SessionEndReason,
 } from '@remote-desk/protocol';
 import type { SessionEvent } from '../../../../shared/api';
@@ -19,6 +20,12 @@ export interface TeacherSessionState {
   /** The most the student has allowed. */
   access: ControlMode;
   mode: ControlMode;
+  /** Monitors the student has allowed. */
+  screens: ScreenInfo[];
+  /** The one in the picture; null until the student has told. */
+  activeScreenId: string | null;
+  /** Data URLs by monitor id. */
+  thumbnails: Record<string, string>;
   /** Why the previous attempt or session ended; shown until the next one. */
   endReason: SessionEndReason | null;
   error: RequestError | null;
@@ -30,6 +37,9 @@ const IDLE: TeacherSessionState = {
   studentOs: 'windows',
   access: 'view-only',
   mode: 'view-only',
+  screens: [],
+  activeScreenId: null,
+  thumbnails: {},
   endReason: null,
   error: null,
 };
@@ -64,7 +74,17 @@ export class TeacherSession {
     const { phase, access } = this.current();
     if (phase !== 'active' || (mode === 'control' && access !== 'control')) return;
     this.current.update((s) => ({ ...s, mode }));
-    this.peer?.setMode(mode);
+    this.peer?.send({ type: 'control.mode', mode });
+  }
+
+  /** The state changes when the student's computer confirms the switch. */
+  selectScreen(screenId: string): void {
+    if (screenId === this.current().activeScreenId) return;
+    this.peer?.send({ type: 'screens.select', screenId });
+  }
+
+  refreshThumbnails(): void {
+    this.peer?.send({ type: 'screens.get-thumbnails' });
   }
 
   sendInput(event: InputEvent): void {
@@ -101,6 +121,7 @@ export class TeacherSession {
         });
         break;
       case 'incoming':
+      case 'screens':
         break;
     }
   }
@@ -122,8 +143,24 @@ export class TeacherSession {
           mode: message.access,
         }));
         break;
+      case 'screens.list':
+        this.current.update((s) => ({
+          ...s,
+          screens: message.screens,
+          activeScreenId: message.activeId,
+        }));
+        break;
+      case 'screens.thumbnail':
+        this.current.update((s) =>
+          s.screens.some(({ id }) => id === message.screenId)
+            ? { ...s, thumbnails: { ...s.thumbnails, [message.screenId]: message.image } }
+            : s,
+        );
+        break;
       case 'control.mode':
-        break; // only the teacher sends it
+      case 'screens.select':
+      case 'screens.get-thumbnails':
+        break; // only the teacher sends them
     }
   }
 }

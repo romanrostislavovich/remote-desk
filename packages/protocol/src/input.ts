@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ScreenIdSchema } from './screens.js';
 
 /** Pointer moves only: unordered and without retransmits, a late move is useless. */
 export const INPUT_POINTER_CHANNEL = 'input-pointer';
@@ -6,7 +7,9 @@ export const INPUT_POINTER_CHANNEL = 'input-pointer';
 export const INPUT_KEYS_CHANNEL = 'input-keys';
 
 const position = {
-  /** Position on the shared screen: 0 is the left / top edge, 1 is the right / bottom one. */
+  /** Monitor in the teacher's picture. Dropped if the student already shows another one. */
+  s: ScreenIdSchema,
+  /** Position on that monitor: 0 is the left / top edge, 1 is the right / bottom one. */
   x: z.number().min(0).max(1),
   y: z.number().min(0).max(1),
   /** Grows with every pointer event, so that a move that arrives late can be dropped. */

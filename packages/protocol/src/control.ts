@@ -1,5 +1,11 @@
 import { z } from 'zod';
 import { OsSchema } from './common.js';
+import {
+  ScreensGetThumbnailsSchema,
+  ScreensListSchema,
+  ScreensSelectSchema,
+  ScreensThumbnailSchema,
+} from './screens.js';
 
 /** Label of the reliable, ordered data channel that carries `ControlMessage`s. */
 export const CONTROL_CHANNEL = 'control';
@@ -31,6 +37,10 @@ export const ControlMessageSchema = z.discriminatedUnion('type', [
   AuthPendingConsentSchema,
   AuthOkSchema,
   ControlModeMessageSchema,
+  ScreensListSchema,
+  ScreensSelectSchema,
+  ScreensGetThumbnailsSchema,
+  ScreensThumbnailSchema,
 ]);
 
 export type AuthOk = z.infer<typeof AuthOkSchema>;

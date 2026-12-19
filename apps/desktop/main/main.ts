@@ -18,16 +18,17 @@ import {
   DeviceIdSchema,
   InputEventSchema,
   RtcMessageSchema,
+  ScreenIdSchema,
   SessionEndReasonSchema,
 } from '@remote-desk/protocol';
 import { IPC, type AppInfo } from '../shared/api';
-import type { Rect } from './banner-position';
 import { ConnectionManager } from './connection-manager';
 import { InputController } from './input-controller';
 import { getDisplays, getNativeInput } from './native';
 import { getCapabilities, requestPermission } from './permissions';
 import { parseDevUrl, parseProfile } from './profile';
 import { setupPermissions } from './screen-capture';
+import { captureThumbnails, getScreenRect, listScreens } from './screens';
 import { SecretStore } from './secret-store';
 import { SessionIndicators } from './session-indicators';
 import { SessionManager } from './session-manager';
@@ -58,6 +59,11 @@ const WEB_PREFERENCES: Electron.WebPreferences = {
   backgroundThrottling: false,
 };
 
+const ConsentSchema = z.object({
+  access: ControlModeSchema,
+  screenIds: z.array(ScreenIdSchema).max(32),
+});
+
 const appInfo: AppInfo = { version: app.getVersion(), platform: platform(), profile };
 const settings = new SettingsStore(app.getPath('userData'));
 let mainWindow: BrowserWindow | null = null;
@@ -81,11 +87,8 @@ async function loadView(window: BrowserWindow, view: 'main' | 'banner' | 'frame'
   }
 }
 
-/** The shared (primary) monitor: physical pixels on Windows, points on macOS. */
-function sharedScreenRect(): Rect {
-  const { bounds } = screen.getPrimaryDisplay();
-  return process.platform === 'win32' ? screen.dipToScreenRect(null, bounds) : bounds;
-}
+/** Connecting one monitor fires several events; wait for the last one. */
+const DISPLAYS_SETTLE_MS = 300;
 
 function sendToMainWindow(channel: string, payload: unknown): void {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
@@ -107,7 +110,9 @@ function start(): void {
   // macOS needs its menu; there the page gets the keys first.
   if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
 
-  const input = new InputController(getNativeInput, sharedScreenRect);
+  const input = new InputController(getNativeInput, (id) =>
+    id === sessions.activeScreenId ? getScreenRect(id) : null,
+  );
   const indicators = new SessionIndicators({
     webPreferences: WEB_PREFERENCES,
     load: loadView,
@@ -119,7 +124,8 @@ function start(): void {
     indicators,
     setAttention,
     canControl: () => getCapabilities().control,
-    onControlEnd: () => input.reset(),
+    releaseInput: () => input.reset(),
+    listScreens,
   });
   const connection: ConnectionManager = new ConnectionManager({
     settings,
@@ -132,8 +138,16 @@ function start(): void {
 
   setupPermissions(session.defaultSession, {
     contents: () => mainWindow?.webContents ?? null,
-    isAllowed: () => sessions.captureAllowed,
+    screenId: () => sessions.activeScreenId,
   });
+  let displaysTimer: NodeJS.Timeout | undefined;
+  const displaysChanged = (): void => {
+    clearTimeout(displaysTimer);
+    displaysTimer = setTimeout(() => sessions.displaysChanged(), DISPLAYS_SETTLE_MS);
+  };
+  screen.on('display-added', displaysChanged);
+  screen.on('display-removed', displaysChanged);
+  screen.on('display-metrics-changed', displaysChanged);
   registerIpc(connection, sessions, indicators, input);
 
   const openMainWindow = (): void => {
@@ -212,9 +226,15 @@ function registerIpc(
   handle(IPC.requestSession, isMain, (deviceId) =>
     sessions.request(DeviceIdSchema.parse(deviceId)),
   );
-  handle(IPC.respondToSession, isMain, (access) =>
-    sessions.respond(ControlModeSchema.nullable().parse(access)),
+  handle(IPC.respondToSession, isMain, (consent) =>
+    sessions.respond(ConsentSchema.nullable().parse(consent)),
   );
+  handle(IPC.selectScreen, isMain, (id) => sessions.selectScreen(ScreenIdSchema.parse(id)));
+  handle(IPC.getThumbnails, isMain, async () => {
+    if (!sessions.captureAllowed) return [];
+    const thumbnails = await captureThumbnails(sessions.visibleScreens.map(({ id }) => id));
+    return sessions.captureAllowed ? thumbnails : [];
+  });
   handle(IPC.setControlMode, isMain, (mode) => sessions.setMode(ControlModeSchema.parse(mode)));
   ipcMain.on(IPC.sendInput, (event, payload: unknown) => {
     if (!isMain(event) || !sessions.inputAllowed) return;
