@@ -21,8 +21,10 @@ const api: RemoteDeskApi = {
   onConnection: (listener) => subscribe(IPC.connectionChanged, listener),
 
   requestSession: (deviceId) => ipcRenderer.invoke(IPC.requestSession, deviceId),
-  respondToSession: (access) => ipcRenderer.invoke(IPC.respondToSession, access),
+  respondToSession: (consent) => ipcRenderer.invoke(IPC.respondToSession, consent),
   setControlMode: (mode) => ipcRenderer.invoke(IPC.setControlMode, mode),
+  selectScreen: (screenId) => ipcRenderer.invoke(IPC.selectScreen, screenId),
+  getThumbnails: () => ipcRenderer.invoke(IPC.getThumbnails),
   sendInput: (event) => ipcRenderer.send(IPC.sendInput, event),
   endSession: (reason) => ipcRenderer.invoke(IPC.endSession, reason),
   sendSignal: (message) => ipcRenderer.invoke(IPC.sendSignal, message),

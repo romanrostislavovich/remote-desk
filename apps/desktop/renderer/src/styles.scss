@@ -185,3 +185,43 @@ body {
   color: var(--mat-sys-on-surface);
   font: var(--mat-sys-body-medium);
 }
+
+// The menu is rendered outside of the viewer component, so its content is styled here.
+.rd-screens-menu {
+  .current {
+    background: var(--mat-sys-secondary-container);
+  }
+
+  .screen {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 0;
+  }
+
+  .thumbnail {
+    display: grid;
+    flex: none;
+    width: 144px;
+    height: 81px;
+    overflow: hidden;
+    background: #000;
+    border-radius: var(--mat-sys-corner-extra-small);
+    place-items: center;
+
+    img {
+      max-width: 100%;
+      max-height: 100%;
+    }
+  }
+
+  .title,
+  .details {
+    display: block;
+  }
+
+  .details {
+    color: var(--mat-sys-on-surface-variant);
+    font: var(--mat-sys-body-small);
+  }
+}

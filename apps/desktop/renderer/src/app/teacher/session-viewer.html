@@ -14,6 +14,46 @@
     } @else {
       <span class="note">{{ t('viewer.noControl') }}</span>
     }
+    @if (session.state().screens.length > 1 && activeScreen(); as active) {
+      <button
+        mat-stroked-button
+        type="button"
+        [matMenuTriggerFor]="screensMenu"
+        [matMenuTriggerRestoreFocus]="false"
+        (menuOpened)="session.refreshThumbnails()"
+        (menuClosed)="focusVideo()"
+      >
+        {{ t('screen.monitor', { number: active.number }) }}
+      </button>
+      <mat-menu #screensMenu="matMenu" class="rd-screens-menu">
+        @for (screen of session.state().screens; track screen.id) {
+          <button
+            mat-menu-item
+            type="button"
+            [class.current]="screen.id === active.id"
+            [attr.aria-current]="screen.id === active.id ? 'true' : null"
+            (click)="session.selectScreen(screen.id)"
+          >
+            <span class="screen">
+              <span class="thumbnail">
+                @if (session.state().thumbnails[screen.id]; as image) {
+                  <img [src]="image" alt="" />
+                }
+              </span>
+              <span>
+                <span class="title">{{ t('screen.monitor', { number: screen.number }) }}</span>
+                <span class="details">
+                  {{ screen.width }}×{{ screen.height }}
+                  @if (screen.primary) {
+                    · {{ t('screen.main') }}
+                  }
+                </span>
+              </span>
+            </span>
+          </button>
+        }
+      </mat-menu>
+    }
     <mat-button-toggle-group
       [value]="scale()"
       (change)="setScale($event.value)"

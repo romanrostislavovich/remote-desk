@@ -1,6 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
-import type { ControlMode, SessionEndReason } from '@remote-desk/protocol';
-import type { AppInfo, SessionEvent } from '../../../../shared/api';
+import type { AuthOk, ControlMode, ScreenInfo, SessionEndReason } from '@remote-desk/protocol';
+import type { ScreensState, SessionEvent } from '../../../../shared/api';
 import { DesktopApi } from '../core/desktop-api';
 import { SettingsService } from '../core/settings.service';
 import { StudentPeer } from '../rtc/peer';
@@ -8,6 +8,10 @@ import { StudentPeer } from '../rtc/peer';
 export interface StudentSessionState {
   phase: 'idle' | 'incoming' | 'starting' | 'active';
   teacherName: string;
+  /** All monitors while the student decides, then the ones they have allowed. */
+  screens: ScreenInfo[];
+  /** The student's choice for this request. Never carried over to the next one. */
+  checkedScreens: string[];
   /** What the teacher can do right now. */
   mode: ControlMode;
   /** Why the previous session ended; shown until the next one. */
@@ -17,10 +21,14 @@ export interface StudentSessionState {
 const IDLE: StudentSessionState = {
   phase: 'idle',
   teacherName: '',
+  screens: [],
+  checkedScreens: [],
   mode: 'view-only',
   endReason: null,
 };
 const MAX_FRAME_RATE = 30;
+/** A removed monitor ends its track; the main process needs a moment to pick another one. */
+const RECAPTURE_DELAY_MS = 1000;
 
 /** Student side of a session: consent, screen capture, sending the picture. */
 @Injectable({ providedIn: 'root' })
@@ -31,39 +39,45 @@ export class StudentSession {
   readonly state = this.current.asReadonly();
 
   private peer: StudentPeer | null = null;
+  /** Set once the student has agreed; nothing is captured without it. */
+  private auth: AuthOk | null = null;
   private track: MediaStreamTrack | null = null;
+
+  /** What the main process wants to be shown. */
+  private screens: ScreensState = { screens: [], activeId: null };
+  /** Grows with every change of `screens`, to notice one that happens during a capture. */
+  private revision = 0;
+  private capturedId: string | null = null;
+  private capturing = false;
+  private sendingThumbnails = false;
 
   constructor() {
     this.api.onSession((event) => this.onEvent(event));
   }
 
-  async accept(requested: ControlMode): Promise<void> {
+  async accept(requested: ControlMode, screenIds: string[]): Promise<void> {
     if (this.current().phase !== 'incoming') return;
     this.current.update((s) => ({ ...s, phase: 'starting' }));
+    const info = await this.api.getAppInfo();
 
     // Resolves once the frame, the banner and the hotkey are in place.
-    const access = await this.api.respondToSession(requested);
-    if (!access) return;
-    try {
-      const track = await this.captureScreen();
-      const info: AppInfo = await this.api.getAppInfo();
-      if (this.current().phase !== 'starting' || !this.peer) {
-        track.stop();
-        return;
-      }
-      this.track = track;
-      track.addEventListener('ended', () => void this.api.endSession('capture-failed'));
-      this.peer.share(track, {
-        type: 'auth.ok',
-        studentName: this.settings.settings().displayName,
-        os: info.platform,
-        access,
-      });
-      this.current.update((s) => ({ ...s, phase: 'active', mode: access }));
-    } catch (err) {
-      console.error('Screen capture failed', err);
-      await this.api.endSession('capture-failed');
-    }
+    const grant = await this.api.respondToSession({ access: requested, screenIds });
+    if (!grant || this.current().phase !== 'starting') return;
+    this.setScreens(grant);
+    this.auth = {
+      type: 'auth.ok',
+      studentName: this.settings.settings().displayName,
+      os: info.platform,
+      access: grant.access,
+    };
+    await this.captureActiveScreen();
+  }
+
+  toggleScreen(id: string, checked: boolean): void {
+    this.current.update((s) => {
+      const others = s.checkedScreens.filter((other) => other !== id);
+      return { ...s, checkedScreens: checked ? [...others, id] : others };
+    });
   }
 
   async decline(): Promise<void> {
@@ -81,6 +95,70 @@ export class StudentSession {
     });
   }
 
+  private setScreens(state: ScreensState): void {
+    this.screens = state;
+    this.revision++;
+    // A monitor that is connected while the student decides stays unchecked.
+    this.current.update((s) => ({
+      ...s,
+      screens: state.screens,
+      checkedScreens: s.checkedScreens.filter((id) => state.screens.some((x) => x.id === id)),
+    }));
+  }
+
+  private onScreens(state: ScreensState): void {
+    this.setScreens(state);
+    if (!this.auth) return;
+    if (state.activeId === this.capturedId) this.peer?.update(null, state);
+    else void this.captureActiveScreen();
+  }
+
+  /** Captures the monitor chosen by the main process until the picture matches its choice. */
+  private async captureActiveScreen(): Promise<void> {
+    if (this.capturing) return; // the running loop notices the change
+    this.capturing = true;
+    try {
+      while (this.auth && this.capturedId !== this.screens.activeId) {
+        const { revision } = this;
+        let track: MediaStreamTrack;
+        try {
+          track = await this.captureScreen();
+        } catch (err) {
+          if (revision !== this.revision) continue;
+          throw err;
+        }
+        if (revision !== this.revision || !this.peer) {
+          track.stop(); // it may show a monitor that is not the chosen one any more
+          continue;
+        }
+        this.present(this.peer, this.auth, track);
+      }
+    } catch (err) {
+      console.error('Screen capture failed', err);
+      await this.api.endSession('capture-failed');
+    } finally {
+      this.capturing = false;
+    }
+  }
+
+  private present(peer: StudentPeer, auth: AuthOk, track: MediaStreamTrack): void {
+    this.capturedId = this.screens.activeId;
+    this.track = track;
+    track.addEventListener('ended', () => {
+      setTimeout(() => {
+        if (this.track !== track) return; // replaced, or the session is over
+        this.capturedId = null;
+        void this.captureActiveScreen();
+      }, RECAPTURE_DELAY_MS);
+    });
+    if (this.current().phase === 'starting') {
+      peer.share(track, this.screens, auth);
+      this.current.update((s) => ({ ...s, phase: 'active', mode: auth.access }));
+    } else {
+      peer.update(track, this.screens);
+    }
+  }
+
   private async captureScreen(): Promise<MediaStreamTrack> {
     const stream = await navigator.mediaDevices.getDisplayMedia({
       video: { frameRate: { max: MAX_FRAME_RATE } },
@@ -92,27 +170,56 @@ export class StudentSession {
     return track;
   }
 
+  private async sendThumbnails(peer: StudentPeer): Promise<void> {
+    if (this.sendingThumbnails) return;
+    this.sendingThumbnails = true;
+    try {
+      const thumbnails = await this.api.getThumbnails();
+      if (this.peer === peer) peer.sendThumbnails(thumbnails);
+    } catch (err) {
+      console.error('Thumbnails are not available', err);
+    } finally {
+      this.sendingThumbnails = false;
+    }
+  }
+
   private onEvent(event: SessionEvent): void {
     if (event.type === 'incoming') {
-      this.current.set({ ...IDLE, phase: 'incoming', teacherName: event.teacherName });
+      this.current.set({
+        ...IDLE,
+        phase: 'incoming',
+        teacherName: event.teacherName,
+        screens: event.screens,
+        checkedScreens: event.screens.filter((s) => s.primary).map((s) => s.id),
+      });
       return;
     }
     if (this.current().phase === 'idle') return; // a teacher session, not ours
     switch (event.type) {
-      case 'ready':
-        this.peer = new StudentPeer({
+      case 'ready': {
+        const peer: StudentPeer = new StudentPeer({
           sessionId: event.sessionId,
           iceServers: event.iceServers,
           send: (message) => void this.api.sendSignal(message),
           onFailed: () => void this.api.endSession('connection-failed'),
           onMode: (mode) => this.onMode(mode),
+          onSelectScreen: (id) => void this.api.selectScreen(id),
+          onGetThumbnails: () => void this.sendThumbnails(peer),
           onInput: (input) => this.api.sendInput(input),
         });
+        this.peer = peer;
         break;
+      }
       case 'signal':
         this.peer?.handleSignal(event.message);
         break;
+      case 'screens':
+        this.onScreens(event);
+        break;
       case 'ended':
+        this.auth = null;
+        this.capturedId = null;
+        this.revision++;
         this.track?.stop();
         this.track = null;
         this.peer?.close();

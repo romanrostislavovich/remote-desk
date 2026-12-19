@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, resource } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
+import { MatCheckboxModule } from '@angular/material/checkbox';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { ConnectionSettings } from '../connection/connection-settings';
 import { ConnectionService } from '../core/connection.service';
@@ -11,7 +12,14 @@ import { StudentSession } from './student-session.service';
 
 @Component({
   selector: 'rd-student-home',
-  imports: [MatButtonModule, MatCardModule, TranslocoDirective, ConnectionSettings, MacPermissions],
+  imports: [
+    MatButtonModule,
+    MatCardModule,
+    MatCheckboxModule,
+    TranslocoDirective,
+    ConnectionSettings,
+    MacPermissions,
+  ],
   templateUrl: './student-home.html',
   styleUrl: './student-home.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -28,6 +36,12 @@ export class StudentHome {
     const { status, deviceId } = this.connection.state();
     return status === 'online' && deviceId ? formatDeviceId(deviceId) : null;
   });
+  /** With one monitor there is nothing to choose. */
+  protected readonly selectedScreens = computed(() => {
+    const { screens, checkedScreens } = this.session.state();
+    return screens.length === 1 ? screens.map(({ id }) => id) : checkedScreens;
+  });
+
   protected readonly capabilities = resource({ loader: () => this.desktop.api.getCapabilities() });
   protected readonly displays = resource({ loader: () => this.desktop.api.getDisplays() });
 }

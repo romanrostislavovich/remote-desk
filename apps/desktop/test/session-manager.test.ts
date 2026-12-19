@@ -1,10 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ClientMessage, ServerMessage } from '@remote-desk/protocol';
+import type { ClientMessage, ScreenInfo, ServerMessage } from '@remote-desk/protocol';
 import { CONSENT_TIMEOUT_MS, SessionManager } from '../main/session-manager';
-import type { SessionEvent } from '../shared/api';
+import type { Consent, SessionEvent } from '../shared/api';
 
 const ID = '6f1c0f0e-7a53-4d0a-9d0e-0f6b1f2a3c4d';
 const OTHER_ID = '7f1c0f0e-7a53-4d0a-9d0e-0f6b1f2a3c4d';
+
+const LEFT: ScreenInfo = {
+  id: '10',
+  number: 1,
+  label: 'Left',
+  width: 1280,
+  height: 1024,
+  primary: false,
+};
+const MAIN: ScreenInfo = { ...LEFT, id: '20', number: 2, label: 'Main', primary: true };
+const RIGHT: ScreenInfo = { ...LEFT, id: '30', number: 3, label: 'Right' };
+
+const VIEW: Consent = { access: 'view-only', screenIds: [MAIN.id] };
+const CONTROL: Consent = { access: 'control', screenIds: [MAIN.id] };
 
 function setup() {
   const sent: ClientMessage[] = [];
@@ -13,12 +27,14 @@ function setup() {
     prepare: vi.fn(),
     show: vi.fn(async () => undefined as void),
     setMode: vi.fn(),
+    setScreen: vi.fn(),
     hide: vi.fn(),
   };
   const setAttention = vi.fn();
   const connection = { online: true };
   const native = { available: true };
-  const onControlEnd = vi.fn();
+  const releaseInput = vi.fn();
+  const displays = { list: [LEFT, MAIN, RIGHT] };
   const manager = new SessionManager({
     send: (message) => {
       if (connection.online) sent.push(message);
@@ -28,7 +44,8 @@ function setup() {
     indicators,
     setAttention,
     canControl: () => native.available,
-    onControlEnd,
+    releaseInput,
+    listScreens: () => displays.list,
   });
   const incoming = (): void =>
     manager.handle({ type: 'session.incoming', sessionId: ID, teacherName: 'Anna' });
@@ -40,7 +57,8 @@ function setup() {
     setAttention,
     connection,
     native,
-    onControlEnd,
+    releaseInput,
+    displays,
     incoming,
   };
 }
@@ -62,10 +80,10 @@ describe('student session', () => {
     expect(indicators.prepare).toHaveBeenCalledWith('Anna');
     expect(manager.captureAllowed).toBe(false);
 
-    const accepted = manager.respond('view-only');
+    const accepted = manager.respond(VIEW);
     expect(manager.captureAllowed).toBe(false);
     shown();
-    expect(await accepted).toBe('view-only');
+    expect(await accepted).toMatchObject({ access: 'view-only' });
     expect(manager.captureAllowed).toBe(true);
   });
 
@@ -74,7 +92,7 @@ describe('student session', () => {
     const { manager, sent, indicators, incoming } = setup();
     indicators.show.mockRejectedValue(new Error('no window'));
     incoming();
-    expect(await manager.respond('view-only')).toBeNull();
+    expect(await manager.respond(VIEW)).toBeNull();
     expect(manager.captureAllowed).toBe(false);
     expect(sent).toEqual([{ type: 'session.end', sessionId: ID, reason: 'capture-failed' }]);
   });
@@ -84,7 +102,7 @@ describe('student session', () => {
     let shown = (): void => undefined;
     indicators.show.mockReturnValue(new Promise<void>((resolve) => (shown = resolve)));
     incoming();
-    const accepted = manager.respond('view-only');
+    const accepted = manager.respond(VIEW);
     manager.handle({ type: 'session.end', sessionId: ID, reason: 'teacher-ended' });
     shown();
     expect(await accepted).toBeNull();
@@ -110,7 +128,7 @@ describe('student session', () => {
 
     const second = setup();
     second.incoming();
-    await second.manager.respond('view-only');
+    await second.manager.respond(VIEW);
     vi.advanceTimersByTime(CONSENT_TIMEOUT_MS * 2);
     expect(second.manager.captureAllowed).toBe(true);
   });
@@ -121,7 +139,7 @@ describe('student session', () => {
   ])('revokes capture and hides the indicators after %s', async (_name, end, reason) => {
     const { manager, events, indicators, incoming } = setup();
     incoming();
-    await manager.respond('view-only');
+    await manager.respond(VIEW);
     end(manager);
     expect(manager.captureAllowed).toBe(false);
     expect(indicators.hide).toHaveBeenCalled();
@@ -137,14 +155,14 @@ describe('student session', () => {
 
   it('cannot respond without a request', async () => {
     const { manager, indicators } = setup();
-    expect(await manager.respond('view-only')).toBeNull();
+    expect(await manager.respond(VIEW)).toBeNull();
     expect(indicators.show).not.toHaveBeenCalled();
   });
 
   it('ignores messages of other sessions', async () => {
     const { manager, sent, events, incoming } = setup();
     incoming();
-    await manager.respond('view-only');
+    await manager.respond(VIEW);
     const count = events.length;
     manager.handle({ type: 'session.end', sessionId: OTHER_ID, reason: 'teacher-ended' });
     manager.handle({ type: 'rtc.offer', sessionId: OTHER_ID, sdp: 'x' });
@@ -160,8 +178,8 @@ describe('control', () => {
     const { manager, indicators, incoming } = setup();
     incoming();
     expect(manager.inputAllowed).toBe(false);
-    expect(await manager.respond('view-only')).toBe('view-only');
-    expect(indicators.show).toHaveBeenCalledWith('view-only');
+    expect(await manager.respond(VIEW)).toMatchObject({ access: 'view-only' });
+    expect(indicators.show).toHaveBeenCalledWith('view-only', MAIN.id);
     expect(manager.inputAllowed).toBe(false);
     // The teacher cannot turn it on alone.
     manager.setMode('control');
@@ -170,17 +188,17 @@ describe('control', () => {
   });
 
   it('starts with control and follows the mode of the teacher', async () => {
-    const { manager, indicators, onControlEnd, incoming } = setup();
+    const { manager, indicators, releaseInput, incoming } = setup();
     incoming();
     manager.setMode('control'); // too early
-    expect(await manager.respond('control')).toBe('control');
-    expect(indicators.show).toHaveBeenCalledWith('control');
+    expect(await manager.respond(CONTROL)).toMatchObject({ access: 'control' });
+    expect(indicators.show).toHaveBeenCalledWith('control', MAIN.id);
     expect(manager.inputAllowed).toBe(true);
-    expect(onControlEnd).not.toHaveBeenCalled();
+    expect(releaseInput).not.toHaveBeenCalled();
 
     manager.setMode('view-only');
     expect(manager.inputAllowed).toBe(false);
-    expect(onControlEnd).toHaveBeenCalledOnce();
+    expect(releaseInput).toHaveBeenCalledOnce();
     expect(indicators.setMode).toHaveBeenLastCalledWith('view-only');
     manager.setMode('control');
     expect(manager.inputAllowed).toBe(true);
@@ -191,7 +209,7 @@ describe('control', () => {
     let shown = (): void => undefined;
     indicators.show.mockReturnValue(new Promise<void>((resolve) => (shown = resolve)));
     incoming();
-    const accepted = manager.respond('control');
+    const accepted = manager.respond(CONTROL);
     expect(manager.inputAllowed).toBe(false);
     shown();
     await accepted;
@@ -199,20 +217,115 @@ describe('control', () => {
   });
 
   it('ends together with the session', async () => {
-    const { manager, onControlEnd, incoming } = setup();
+    const { manager, releaseInput, incoming } = setup();
     incoming();
-    await manager.respond('control');
+    await manager.respond(CONTROL);
     manager.stop();
     expect(manager.inputAllowed).toBe(false);
-    expect(onControlEnd).toHaveBeenCalled();
+    expect(releaseInput).toHaveBeenCalled();
   });
 
   it('falls back to viewing when input cannot be applied here', async () => {
     const { manager, native, incoming } = setup();
     native.available = false;
     incoming();
-    expect(await manager.respond('control')).toBe('view-only');
+    expect(await manager.respond(CONTROL)).toMatchObject({ access: 'view-only' });
     expect(manager.inputAllowed).toBe(false);
+  });
+});
+
+describe('monitors', () => {
+  const both = { access: 'control', screenIds: [LEFT.id, MAIN.id] } as const;
+  const consent = (): Consent => ({ ...both, screenIds: [...both.screenIds] });
+
+  it('offers all monitors and starts with the main one', async () => {
+    const { manager, events, incoming } = setup();
+    incoming();
+    expect(events.at(-1)).toMatchObject({ type: 'incoming', screens: [LEFT, MAIN, RIGHT] });
+    expect(manager.visibleScreens).toEqual([]);
+    expect(manager.activeScreenId).toBeNull();
+    expect(await manager.respond(consent())).toEqual({
+      access: 'control',
+      screens: [LEFT, MAIN],
+      activeId: MAIN.id,
+    });
+    expect(manager.activeScreenId).toBe(MAIN.id);
+  });
+
+  it('starts with the first allowed one if the main one is not allowed', async () => {
+    const { manager, incoming } = setup();
+    incoming();
+    await manager.respond({ access: 'view-only', screenIds: [RIGHT.id] });
+    expect(manager.activeScreenId).toBe(RIGHT.id);
+  });
+
+  it('switches only to an allowed monitor and releases the input first', async () => {
+    const { manager, events, indicators, releaseInput, incoming } = setup();
+    incoming();
+    await manager.respond(consent());
+    const count = events.length;
+    manager.selectScreen(RIGHT.id);
+    manager.selectScreen('unknown');
+    expect(manager.activeScreenId).toBe(MAIN.id);
+    expect(events).toHaveLength(count);
+
+    manager.selectScreen(LEFT.id);
+    expect(manager.activeScreenId).toBe(LEFT.id);
+    expect(releaseInput).toHaveBeenCalledOnce();
+    expect(indicators.setScreen).toHaveBeenCalledWith(LEFT.id);
+    expect(events.at(-1)).toEqual({
+      type: 'screens',
+      screens: [LEFT, MAIN],
+      activeId: LEFT.id,
+    });
+  });
+
+  it('does not show a monitor that is connected during the session', async () => {
+    const { manager, events, displays, incoming } = setup();
+    displays.list = [MAIN];
+    incoming();
+    await manager.respond(VIEW);
+    displays.list = [MAIN, RIGHT];
+    manager.displaysChanged();
+    expect(events.at(-1)).toEqual({ type: 'screens', screens: [MAIN], activeId: MAIN.id });
+    manager.selectScreen(RIGHT.id);
+    expect(manager.activeScreenId).toBe(MAIN.id);
+  });
+
+  it('goes to another allowed monitor when the shown one is removed', async () => {
+    const { manager, events, displays, incoming } = setup();
+    incoming();
+    await manager.respond(consent());
+    displays.list = [LEFT, RIGHT];
+    manager.displaysChanged();
+    expect(events.at(-1)).toEqual({ type: 'screens', screens: [LEFT], activeId: LEFT.id });
+  });
+
+  it('ends the session when no allowed monitor is left', async () => {
+    const { manager, events, displays, incoming } = setup();
+    incoming();
+    await manager.respond(consent());
+    displays.list = [RIGHT];
+    manager.displaysChanged();
+    expect(events.at(-1)).toEqual({ type: 'ended', reason: 'screen-removed' });
+    expect(manager.activeScreenId).toBeNull();
+  });
+
+  it('refuses a consent without a connected monitor', async () => {
+    const { manager, events, indicators, incoming } = setup();
+    incoming();
+    expect(await manager.respond({ access: 'control', screenIds: ['gone'] })).toBeNull();
+    expect(indicators.show).not.toHaveBeenCalled();
+    expect(events.at(-1)).toEqual({ type: 'ended', reason: 'screen-removed' });
+  });
+
+  it('updates the choice while the student decides', () => {
+    const { manager, events, displays, incoming } = setup();
+    incoming();
+    displays.list = [MAIN];
+    manager.displaysChanged();
+    expect(events.at(-1)).toEqual({ type: 'screens', screens: [MAIN], activeId: null });
+    expect(manager.activeScreenId).toBeNull();
   });
 });
 

@@ -15,8 +15,8 @@ export class InputController {
 
   constructor(
     private readonly native: () => NativeInput | null,
-    /** Shared screen in the coordinates of the OS input API. */
-    private readonly screenRect: () => Rect,
+    /** A monitor in the coordinates of the OS input API; null if it is not the shown one. */
+    private readonly screenRect: (id: string) => Rect | null,
   ) {}
 
   handle(event: InputEvent): void {
@@ -27,17 +27,16 @@ export class InputController {
         case 'pm':
           // Moves travel on an unordered channel: one that is older than a click must not undo it.
           if (event.n <= this.lastSequence) return;
-          this.moveTo(event);
+          if (!this.moveTo(event)) return;
           native.pointerMove(this.position.x, this.position.y);
           break;
         case 'pd':
-          this.moveTo(event);
+          if (!this.moveTo(event)) return;
           this.buttons.add(event.b);
           native.pointerButton(event.b, true, this.position.x, this.position.y);
           break;
         case 'pu':
-          this.moveTo(event);
-          if (!this.buttons.delete(event.b)) return;
+          if (!this.moveTo(event) || !this.buttons.delete(event.b)) return;
           native.pointerButton(event.b, false, this.position.x, this.position.y);
           break;
         case 'wh':
@@ -78,13 +77,16 @@ export class InputController {
     this.failed = false;
   }
 
-  private moveTo({ x, y, n }: { x: number; y: number; n: number }): void {
+  /** False if the event was made for a picture of another monitor. */
+  private moveTo({ s, x, y, n }: { s: string; x: number; y: number; n: number }): boolean {
+    const rect = this.screenRect(s);
+    if (!rect) return false;
     this.lastSequence = Math.max(this.lastSequence, n);
-    const rect = this.screenRect();
     this.position = {
       x: rect.x + Math.min(Math.floor(x * rect.width), rect.width - 1),
       y: rect.y + Math.min(Math.floor(y * rect.height), rect.height - 1),
     };
+    return true;
   }
 
   /** The OS may refuse input (UAC prompt, lock screen). That must not break the session. */

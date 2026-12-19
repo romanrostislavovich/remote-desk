@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
+import { MatMenuModule } from '@angular/material/menu';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { DesktopApi } from '../core/desktop-api';
 import { SettingsService } from '../core/settings.service';
@@ -26,7 +27,7 @@ interface KeyboardLock {
 /** The student's screen: fit to the window or 1:1 pixels, full screen, mouse and keyboard. */
 @Component({
   selector: 'rd-session-viewer',
-  imports: [MatButtonModule, MatButtonToggleModule, TranslocoDirective],
+  imports: [MatButtonModule, MatButtonToggleModule, MatMenuModule, TranslocoDirective],
   templateUrl: './session-viewer.html',
   styleUrl: './session-viewer.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -55,15 +56,22 @@ export class SessionViewer {
   protected readonly cssWidth = computed(() =>
     this.scale() === 'actual' && this.hasPicture() ? this.videoWidth() / this.pixelRatio() : null,
   );
+  protected readonly activeScreen = computed(() => {
+    const { screens, activeScreenId } = this.session.state();
+    return screens.find(({ id }) => id === activeScreenId) ?? null;
+  });
+  private readonly activeScreenId = computed(() => this.session.state().activeScreenId);
   private readonly studentOs = computed(() => this.session.state().studentOs);
   private readonly modifierMapping = computed(() => this.settings().modifierMapping);
 
   constructor() {
     effect((onCleanup) => {
       const app = this.app.value();
-      if (!app || !this.controlling() || !this.hasPicture()) return;
+      const screenId = this.activeScreenId();
+      if (!app || !this.controlling() || !this.hasPicture() || !screenId) return;
       const capture = new InputCapture(this.video().nativeElement, {
         send: (event) => this.session.sendInput(event),
+        screenId,
         isMac: app.platform === 'macos',
         swapModifiers: shouldSwapModifiers(this.modifierMapping(), app.platform, this.studentOs()),
       });
@@ -101,7 +109,7 @@ export class SessionViewer {
   }
 
   /** A click on the toolbar takes the focus, and the keys must keep going to the student. */
-  private focusVideo(): void {
+  protected focusVideo(): void {
     if (this.controlling()) this.video().nativeElement.focus();
   }
 }

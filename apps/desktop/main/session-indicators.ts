@@ -34,12 +34,13 @@ export interface SessionIndicatorsOptions {
   onStop: () => void;
 }
 
-/** Amber frame around every monitor, the banner and the global disconnect hotkey. */
+/** Amber frame around every monitor (bright on the one the teacher sees), the banner and the global disconnect hotkey. */
 export class SessionIndicators implements Indicators {
   private info: BannerInfo | null = null;
   private banner: BrowserWindow | null = null;
   private bannerLoaded: Promise<void> = Promise.resolve();
-  private frames: BrowserWindow[] = [];
+  private frames: { screenId: string; window: BrowserWindow }[] = [];
+  private activeScreen: string | null = null;
   private visible = false;
 
   constructor(private readonly options: SessionIndicatorsOptions) {
@@ -98,10 +99,20 @@ export class SessionIndicators implements Indicators {
     this.banner?.webContents.send(IPC.bannerInfoChanged, this.info);
   }
 
-  async show(mode: ControlMode): Promise<void> {
+  setScreen(screenId: string): void {
+    this.activeScreen = screenId;
+    for (const frame of this.frames) {
+      // A frame that is still loading gets its style when it is ready.
+      if (frame.window.webContents.isLoading()) continue;
+      this.styleFrame(frame).catch(() => undefined); // closed in the meantime
+    }
+  }
+
+  async show(mode: ControlMode, screenId: string): Promise<void> {
     const banner = this.banner;
     if (!banner) throw new Error('No disconnect hotkey is available');
     this.visible = true;
+    this.activeScreen = screenId;
     await Promise.all([this.bannerLoaded, this.createFrames()]);
     if (this.banner !== banner) return; // hidden in the meantime
     this.setMode(mode);
@@ -122,35 +133,43 @@ export class SessionIndicators implements Indicators {
   private async createFrames(): Promise<void> {
     this.destroyFrames();
     const frames = screen.getAllDisplays().map((display) => {
-      const frame = new BrowserWindow({
+      const window = new BrowserWindow({
         ...OVERLAY,
         ...display.bounds,
         focusable: false,
         webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
       });
       // With mixed DPI the constructor may scale the size for the wrong monitor.
-      frame.setBounds(display.bounds);
-      frame.setIgnoreMouseEvents(true);
-      this.keepOnTop(frame);
-      return frame;
+      window.setBounds(display.bounds);
+      window.setIgnoreMouseEvents(true);
+      this.keepOnTop(window);
+      return { screenId: String(display.id), window };
     });
     this.frames = frames;
     await Promise.all(
       frames.map(async (frame) => {
         try {
-          await this.options.load(frame, 'frame');
+          await this.options.load(frame.window, 'frame');
+          await this.styleFrame(frame);
         } catch (err) {
-          if (frame.isDestroyed()) return; // replaced or hidden while loading
+          if (frame.window.isDestroyed()) return; // replaced or hidden while loading
           throw err;
         }
-        if (!frame.isDestroyed()) frame.showInactive();
+        if (!frame.window.isDestroyed()) frame.window.showInactive();
       }),
     );
     this.banner?.moveTop();
   }
 
+  private async styleFrame(frame: { screenId: string; window: BrowserWindow }): Promise<void> {
+    const seen = frame.screenId === this.activeScreen;
+    await frame.window.webContents.executeJavaScript(
+      `document.body.classList.toggle('idle', ${!seen})`,
+    );
+  }
+
   private destroyFrames(): void {
-    for (const frame of this.frames) frame.destroy();
+    for (const { window } of this.frames) window.destroy();
     this.frames = [];
   }
 

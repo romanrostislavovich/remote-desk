@@ -39,7 +39,7 @@ class Page {
   static async attach(port, matches) {
     const target = await until(`a window on port ${port}`, async () => {
       const list = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
-      return list.find((t) => t.type === 'page' && matches(t.url));
+      return list.find((t) => t.type === 'page' && matches(t.url, t));
     });
     const page = new Page();
     page.#socket = new WebSocket(target.webSocketDebuggerUrl);
@@ -153,6 +153,17 @@ export class Stand {
       child,
       page: await Page.attach(debugPort, (u) => u.includes('index.html') && !isOverlay(u)),
       banner: () => Page.attach(debugPort, (url) => url.includes('view=banner')),
+      /** Whether each monitor frame is bright (the teacher sees that monitor). */
+      brightFrames: async () => {
+        const list = await (await fetch(`http://127.0.0.1:${debugPort}/json`)).json();
+        const frames = list.filter((t) => t.url.includes('session-frame'));
+        return Promise.all(
+          frames.map(async ({ id }) => {
+            const page = await Page.attach(debugPort, (_url, target) => target.id === id);
+            return page.eval(`!document.body.classList.contains('idle')`);
+          }),
+        );
+      },
       /** Number of indicator windows: the banner and one frame per monitor. */
       overlays: async () => {
         const list = await (await fetch(`http://127.0.0.1:${debugPort}/json`)).json();

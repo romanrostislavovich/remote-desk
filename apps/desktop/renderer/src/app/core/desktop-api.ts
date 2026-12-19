@@ -6,6 +6,7 @@ import type {
   ConnectionState,
   DisplaysResult,
   RemoteDeskApi,
+  ScreenThumbnail,
   Unsubscribe,
 } from '../../../../shared/api';
 import type { ControlMode } from '@remote-desk/protocol';
@@ -51,6 +52,10 @@ class BrowserFallbackApi implements RemoteDeskApi {
   }
   async setControlMode(): Promise<ControlMode> {
     return 'view-only';
+  }
+  async selectScreen(): Promise<void> {}
+  async getThumbnails(): Promise<ScreenThumbnail[]> {
+    return [];
   }
   sendInput(): void {}
   async endSession(): Promise<void> {}
