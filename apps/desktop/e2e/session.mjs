@@ -505,8 +505,12 @@ async function checkClipboard({ s, t, request, picture, ended }) {
   await picture();
   await sleep(1500);
   copy('copied now');
-  await until('the student to send the text', () => sent(s, 'copied now'));
-  await until('the teacher to send the text', () => sent(t, 'copied now'));
+  // The first to notice it sends it. The other one then knows the text and must not send it back,
+  // unless it has noticed the change on its own by that time.
+  await until(
+    'the text to be sent',
+    async () => (await sent(s, 'copied now')) || (await sent(t, 'copied now')),
+  );
   assert.equal(await sent(s, 'before the session'), false);
   assert.equal(await sent(t, 'before the session'), false);
 
