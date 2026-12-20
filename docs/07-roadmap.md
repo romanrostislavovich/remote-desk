@@ -84,7 +84,7 @@
 - [x] electron-builder: NSIS (Windows, в Program Files: приложение запускают и от администратора), dmg ad-hoc (macOS).
 - [x] electron-updater (Windows), уведомление о версии (macOS).
 - [x] CI-релиз: тег `v*` собирает, проверяет и создаёт черновик в GitHub Releases.
-- [ ] Публикация 0.1.0 (pre-release).
+- [x] Публикация [0.1.0](https://github.com/romanrostislavovich/remote-desk/releases/tag/v0.1.0) (pre-release, 2026-12-20).
 - [ ] Заявка в SignPath Foundation ([текст](signpath-application.md)), подпись в CI.
 - [x] Инструкции для студентов ([EN](install/en.md)/[RU](install/ru.md)/[UK](install/uk.md)): установка, SmartScreen, macOS-разрешения.
 
@@ -92,8 +92,9 @@
 
 ## Фаза 8 — Права администратора, этап 2 (служба)
 
-- [ ] `native/service` (Rust): LocalSystem, helper в сессии, Secure Desktop захват/ввод, `SendSAS`.
-- [ ] Named pipe с ACL, интеграция в установщик (опциональная галочка).
+- [ ] **Сначала**: проверка 0.1.0 в виртуальной машине и исправления.
+- [ ] `native/service` (Rust): LocalSystem, helper в сессии, захват и ввод на запросе UAC и в окнах администратора.
+- [ ] Named pipe с ACL; установка и удаление службы кнопкой в приложении.
 - [ ] Отдельное security-ревью.
 
 ## Фаза 9 — Полировка
