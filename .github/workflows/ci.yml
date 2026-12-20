@@ -84,3 +84,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -f apps/server/Dockerfile -t remote-desk-server:ci .
+      - name: Validate the production stack
+        working-directory: infra
+        run: |
+          sed -e 's/^PUBLIC_IP=$/PUBLIC_IP=203.0.113.1/' -e 's/^\(TEACHER_KEY\|TURN_SECRET\)=$/\1=ci-only-value-0123456789/' .env.example > .env
+          docker compose config --quiet
+          docker compose run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile
+      - name: coturn with the credentials of our server
+        run: bash infra/check-turn.sh
