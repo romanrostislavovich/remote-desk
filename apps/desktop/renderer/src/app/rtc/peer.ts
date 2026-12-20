@@ -23,6 +23,7 @@ const MAX_POINTER_BACKLOG = 16 * 1024;
 export interface PeerOptions {
   sessionId: string;
   iceServers: IceServer[];
+  relayOnly: boolean;
   send: (message: RtcMessage) => void;
   /** The connection could not be established or broke for good. */
   onFailed: () => void;
@@ -36,7 +37,10 @@ abstract class Peer {
   private queue: Promise<void> = Promise.resolve();
 
   constructor(protected readonly options: PeerOptions) {
-    this.pc = new RTCPeerConnection({ iceServers: options.iceServers });
+    this.pc = new RTCPeerConnection({
+      iceServers: options.iceServers,
+      iceTransportPolicy: options.relayOnly ? 'relay' : 'all',
+    });
     this.pc.addEventListener('icecandidate', ({ candidate }) => {
       if (!candidate) return;
       options.send({
@@ -103,12 +107,15 @@ export class TeacherPeer extends Peer {
 
   constructor(
     options: PeerOptions & {
+      /** The `control` channel is ready: time to send the password. */
+      onOpen: () => void;
       onControl: (message: ControlMessage) => void;
       onTrack: (stream: MediaStream) => void;
     },
   ) {
     super(options);
     this.control = this.pc.createDataChannel(CONTROL_CHANNEL);
+    this.control.addEventListener('open', () => options.onOpen());
     this.control.addEventListener('message', (event) => {
       const message = parse(ControlMessageSchema, event.data);
       if (message) options.onControl(message);
@@ -188,7 +195,6 @@ export class StudentPeer extends Peer {
       });
       const onOpen = (): void => {
         this.channel = channel;
-        if (!this.pending) sendControl(channel, { type: 'auth.pending-consent' });
         this.startSharing();
       };
       if (channel.readyState === 'open') onOpen();

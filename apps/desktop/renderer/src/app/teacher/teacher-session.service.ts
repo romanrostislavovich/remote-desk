@@ -11,11 +11,14 @@ import type { SessionEvent } from '../../../../shared/api';
 import { DesktopApi } from '../core/desktop-api';
 import { FileTransfers } from '../files/file-transfers.service';
 import { TeacherPeer } from '../rtc/peer';
+import { Contacts } from './contacts.service';
 
 type RequestError = Extract<SessionEvent, { type: 'request-failed' }>['code'];
 
 export interface TeacherSessionState {
-  phase: 'idle' | 'connecting' | 'waiting-consent' | 'active';
+  phase: 'idle' | 'connecting' | 'wrong-otp' | 'waiting-consent' | 'active';
+  /** Left to enter the password, after a wrong one. */
+  attemptsLeft: number;
   studentName: string;
   studentOs: Os;
   /** The most the student has allowed. */
@@ -38,6 +41,7 @@ export interface TeacherSessionState {
 
 const IDLE: TeacherSessionState = {
   phase: 'idle',
+  attemptsLeft: 0,
   studentName: '',
   studentOs: 'windows',
   access: 'view-only',
@@ -56,6 +60,7 @@ const IDLE: TeacherSessionState = {
 export class TeacherSession {
   private readonly api = inject(DesktopApi).api;
   private readonly files = inject(FileTransfers);
+  private readonly contacts = inject(Contacts);
   private readonly current = signal<TeacherSessionState>(IDLE);
   private readonly incoming = signal<MediaStream | null>(null);
   readonly state = this.current.asReadonly();
@@ -68,16 +73,28 @@ export class TeacherSession {
   });
 
   private peer: TeacherPeer | null = null;
+  /** What the teacher has entered; kept only until it has been sent. */
+  private otp: string | null = null;
+  private deviceId: string | null = null;
 
   constructor() {
     this.api.onSession((event) => this.onEvent(event));
     effect(() => void this.api.enableClipboard(this.clipboardShared()));
   }
 
-  async connect(deviceId: string): Promise<void> {
+  async connect(deviceId: string, otp: string): Promise<void> {
     if (this.current().phase !== 'idle') return;
+    this.deviceId = deviceId;
+    this.otp = otp;
     this.current.set({ ...IDLE, phase: 'connecting' });
     await this.api.requestSession(deviceId);
+  }
+
+  /** Another password for the same connection. */
+  retry(otp: string): void {
+    if (this.current().phase !== 'wrong-otp') return;
+    this.current.update((s) => ({ ...s, phase: 'connecting' }));
+    this.peer?.send({ type: 'auth.otp', otp });
   }
 
   async disconnect(): Promise<void> {
@@ -115,14 +132,17 @@ export class TeacherSession {
     if (this.current().phase === 'idle') return; // a student session, not ours
     switch (event.type) {
       case 'request-failed':
+        this.otp = null;
         this.current.set({ ...IDLE, error: event.code });
         break;
       case 'ready':
         this.peer = new TeacherPeer({
           sessionId: event.sessionId,
           iceServers: event.iceServers,
+          relayOnly: event.relayOnly,
           send: (message) => void this.api.sendSignal(message),
           onFailed: () => void this.api.endSession('connection-failed'),
+          onOpen: () => this.sendOtp(),
           onControl: (message) => this.onControl(message),
           onTrack: (stream) => this.incoming.set(stream),
         });
@@ -135,6 +155,7 @@ export class TeacherSession {
         this.peer?.send({ type: 'clipboard.set', text: event.text });
         break;
       case 'ended':
+        this.otp = null;
         this.files.disconnect();
         this.peer?.close();
         this.peer = null;
@@ -146,20 +167,35 @@ export class TeacherSession {
         });
         break;
       case 'incoming':
+      case 'consent':
       case 'screens':
       case 'file-activity':
         break;
     }
   }
 
+  private sendOtp(): void {
+    if (this.otp) this.peer?.send({ type: 'auth.otp', otp: this.otp });
+    this.otp = null;
+  }
+
   private onControl(message: ControlMessage): void {
     switch (message.type) {
+      case 'auth.fail':
+        this.current.update((s) =>
+          s.phase === 'connecting'
+            ? { ...s, phase: 'wrong-otp', attemptsLeft: message.attemptsLeft }
+            : s,
+        );
+        break;
       case 'auth.pending-consent':
         this.current.update((s) =>
           s.phase === 'connecting' ? { ...s, phase: 'waiting-consent' } : s,
         );
         break;
       case 'auth.ok':
+        if (this.current().phase !== 'waiting-consent') break;
+        if (this.deviceId) void this.contacts.connected(this.deviceId, message.studentName);
         this.current.update((s) => ({
           ...s,
           phase: 'active',
@@ -189,6 +225,7 @@ export class TeacherSession {
       case 'clipboard.sync':
         this.current.update((s) => ({ ...s, studentClipboard: message.enabled }));
         break;
+      case 'auth.otp':
       case 'control.mode':
       case 'screens.select':
       case 'screens.get-thumbnails':

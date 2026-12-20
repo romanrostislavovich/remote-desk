@@ -10,6 +10,9 @@ export const SessionEndReasonSchema = z.enum([
   'teacher-ended',
   'peer-disconnected',
   'consent-timeout',
+  /** Nobody entered the one-time password. */
+  'otp-timeout',
+  'too-many-attempts',
   'connection-failed',
   'capture-failed',
   /** Every monitor the student has allowed was disconnected. */

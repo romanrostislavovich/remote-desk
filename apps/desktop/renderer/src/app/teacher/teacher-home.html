@@ -31,8 +31,31 @@
             <mat-hint>{{ t('teacher.deviceIdInvalid') }}</mat-hint>
           }
         </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ t('teacher.otp') }}</mat-label>
+          <input
+            #otpField
+            matInput
+            class="otp"
+            name="otp"
+            autocomplete="off"
+            spellcheck="false"
+            maxlength="12"
+            [value]="otpInput()"
+            (input)="otpInput.set(otpField.value)"
+            [disabled]="!idle() && !wrongOtp()"
+          />
+          <mat-hint>{{
+            t(otpInput() && !otp() ? 'teacher.otpInvalid' : 'teacher.otpHint')
+          }}</mat-hint>
+        </mat-form-field>
+        @if (wrongOtp()) {
+          <p class="error" role="alert">
+            {{ t('teacher.otpWrong', { count: state.attemptsLeft }) }}
+          </p>
+        }
 
-        @if (!idle()) {
+        @if (!idle() && !wrongOtp()) {
           <mat-progress-bar mode="indeterminate" />
           <p role="status">
             {{
@@ -44,18 +67,21 @@
         }
       </mat-card-content>
       <mat-card-actions align="end">
-        @if (idle()) {
-          <button mat-flat-button type="submit" [disabled]="!canConnect()">
-            {{ t('teacher.connect') }}
-          </button>
-        } @else {
+        @if (!idle()) {
           <button mat-button type="button" (click)="session.disconnect()">
             {{ t('teacher.cancel') }}
+          </button>
+        }
+        @if (idle() || wrongOtp()) {
+          <button mat-flat-button type="submit" [disabled]="!canConnect()">
+            {{ t('teacher.connect') }}
           </button>
         }
       </mat-card-actions>
     </form>
   </mat-card>
+
+  <rd-contact-list [disabled]="!idle()" (chosen)="choose($event)" />
 
   <rd-connection-settings />
 </ng-container>

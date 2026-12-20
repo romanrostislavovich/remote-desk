@@ -13,6 +13,7 @@ import {
   type SessionEndReason,
 } from '@remote-desk/protocol';
 import type { DeviceRegistry } from './device-registry.js';
+import { createIceServers, type TurnConfig } from './ice-servers.js';
 import { RateLimiter } from './rate-limiter.js';
 
 const HELLO_TIMEOUT_MS = 10_000;
@@ -40,6 +41,7 @@ interface Session {
 export interface SignalingHubOptions {
   registry: DeviceRegistry;
   teacherKey: string;
+  turn: TurnConfig | null;
   log: FastifyBaseLogger;
 }
 
@@ -108,6 +110,9 @@ export class SignalingHub {
     }
 
     switch (message.type) {
+      case 'device.status':
+        this.onDeviceStatus(client, message.deviceIds);
+        break;
       case 'session.request':
         this.onSessionRequest(client, message.deviceId);
         break;
@@ -171,6 +176,15 @@ export class SignalingHub {
     }
   }
 
+  private onDeviceStatus(teacher: Client, deviceIds: string[]): void {
+    if (teacher.identity?.role !== 'teacher') {
+      this.sendError(teacher, 'BAD_REQUEST', 'Only for the teacher');
+      return;
+    }
+    const online = deviceIds.filter((id) => this.students.has(id));
+    this.send(teacher, { type: 'device.status.result', online });
+  }
+
   private onSessionRequest(teacher: Client, deviceId: string): void {
     if (teacher.identity?.role !== 'teacher' || teacher.session) {
       this.sendError(teacher, 'BAD_REQUEST', 'Cannot request a session now');
@@ -202,8 +216,11 @@ export class SignalingHub {
       sessionId: session.id,
       teacherName: teacher.identity.name,
     });
-    // STUN/TURN servers with time-limited credentials are added in phase 5.
-    const ready: ServerMessage = { type: 'session.ready', sessionId: session.id, iceServers: [] };
+    const ready: ServerMessage = {
+      type: 'session.ready',
+      sessionId: session.id,
+      iceServers: createIceServers(this.options.turn, session.id),
+    };
     this.send(student, ready);
     this.send(teacher, ready);
   }

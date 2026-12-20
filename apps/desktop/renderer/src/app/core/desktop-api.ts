@@ -4,6 +4,7 @@ import type {
   BannerInfo,
   Capabilities,
   ConnectionState,
+  ContactsApi,
   DisplaysResult,
   FilesApi,
   RemoteDeskApi,
@@ -48,6 +49,25 @@ class BrowserFallbackApi implements RemoteDeskApi {
   onConnection(): Unsubscribe {
     return noop;
   }
+  async getOtp(): Promise<string> {
+    return '7K3P9X';
+  }
+  async renewOtp(): Promise<void> {}
+  onOtp(): Unsubscribe {
+    return noop;
+  }
+  async checkOtp(): Promise<null> {
+    return null;
+  }
+  readonly contacts: ContactsApi = {
+    list: async () => [],
+    save: async () => [],
+    remove: async () => [],
+    connected: async () => [],
+    export: async () => false,
+    import: async () => null,
+    onOnline: () => noop,
+  };
   async requestSession(): Promise<void> {}
   async respondToSession(): Promise<null> {
     return null;

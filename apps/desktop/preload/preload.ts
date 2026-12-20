@@ -20,6 +20,21 @@ const api: RemoteDeskApi = {
   getConnection: () => ipcRenderer.invoke(IPC.getConnection),
   onConnection: (listener) => subscribe(IPC.connectionChanged, listener),
 
+  getOtp: () => ipcRenderer.invoke(IPC.getOtp),
+  renewOtp: () => ipcRenderer.invoke(IPC.renewOtp),
+  onOtp: (listener) => subscribe(IPC.otpChanged, listener),
+  checkOtp: (otp) => ipcRenderer.invoke(IPC.checkOtp, otp),
+  contacts: {
+    list: () => ipcRenderer.invoke(IPC.contactsList),
+    save: (contact) => ipcRenderer.invoke(IPC.contactsSave, contact),
+    remove: (deviceId) => ipcRenderer.invoke(IPC.contactsRemove, deviceId),
+    connected: (deviceId, studentName) =>
+      ipcRenderer.invoke(IPC.contactsConnected, { deviceId, studentName }),
+    export: () => ipcRenderer.invoke(IPC.contactsExport),
+    import: () => ipcRenderer.invoke(IPC.contactsImport),
+    onOnline: (listener) => subscribe(IPC.contactsOnline, listener),
+  },
+
   requestSession: (deviceId) => ipcRenderer.invoke(IPC.requestSession, deviceId),
   respondToSession: (consent) => ipcRenderer.invoke(IPC.respondToSession, consent),
   setControlMode: (mode) => ipcRenderer.invoke(IPC.setControlMode, mode),

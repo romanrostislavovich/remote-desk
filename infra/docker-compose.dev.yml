@@ -14,6 +14,8 @@ services:
       # The port is published on localhost only, so a well-known key is fine here.
       TEACHER_KEY: ${TEACHER_KEY:-dev-teacher-key-local-only}
       TURN_SECRET: ${TURN_SECRET:-dev-turn-secret-change-me}
+      # For two computers set it to the address of this one in the local network.
+      TURN_URLS: ${TURN_URLS:-turn:127.0.0.1:3478}
     ports:
       - '127.0.0.1:8080:8080'
     volumes:
@@ -25,7 +27,7 @@ services:
       retries: 3
 
   coturn:
-    image: coturn/coturn:latest
+    image: coturn/coturn:4.19
     command:
       [
         '-c',

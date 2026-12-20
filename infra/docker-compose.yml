@@ -1,0 +1,65 @@
+# Production: signaling server, TLS and TURN on one VPS. See README.md in this folder.
+name: remote-desk
+
+services:
+  caddy:
+    image: caddy:2.11
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    ports:
+      - '80:80'
+      - '443:443'
+    depends_on:
+      - server
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: '3'
+
+  # Not published: only Caddy can reach it, so X-Forwarded-For can be trusted.
+  server:
+    image: remote-desk-server
+    build:
+      context: ..
+      dockerfile: apps/server/Dockerfile
+    restart: unless-stopped
+    environment:
+      TEACHER_KEY: ${TEACHER_KEY:?set TEACHER_KEY in .env}
+      TURN_SECRET: ${TURN_SECRET:?set TURN_SECRET in .env}
+      # UDP first; TCP helps in networks that block UDP.
+      TURN_URLS: 'stun:${DOMAIN}:3478,turn:${DOMAIN}:3478?transport=udp,turn:${DOMAIN}:3478?transport=tcp'
+      TRUST_PROXY: 'true'
+    volumes:
+      - server-data:/data
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:8080/health']
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    logging: *logging
+
+  coturn:
+    image: coturn/coturn:4.19
+    restart: unless-stopped
+    # Publishing hundreds of UDP ports through Docker is slow, so it uses the network of the host.
+    network_mode: host
+    command:
+      - '-c'
+      - /etc/coturn/turnserver.conf
+      - '--realm=${DOMAIN}'
+      - '--static-auth-secret=${TURN_SECRET}'
+      - '--external-ip=${PUBLIC_IP:?set PUBLIC_IP in .env}'
+    volumes:
+      - ./coturn/turnserver.conf:/etc/coturn/turnserver.conf:ro
+    logging: *logging
+
+volumes:
+  caddy-data:
+  caddy-config:
+  server-data:

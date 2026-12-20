@@ -59,3 +59,15 @@
   margin-top: 0;
   padding-left: 20px;
 }
+
+.connecting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 16px 0;
+}
+
+.otp-label {
+  margin-top: 12px;
+}

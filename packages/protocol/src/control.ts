@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { ClipboardSetSchema, ClipboardSyncSchema } from './clipboard.js';
 import { OsSchema } from './common.js';
+import { AuthFailSchema, AuthOtpSchema } from './otp.js';
 import {
   ScreensGetThumbnailsSchema,
   ScreensListSchema,
@@ -15,7 +16,7 @@ export const CONTROL_CHANNEL = 'control';
 export const ControlModeSchema = z.enum(['view-only', 'control']);
 export type ControlMode = z.infer<typeof ControlModeSchema>;
 
-/** Student -> teacher: connected, the student has not decided yet. */
+/** Student -> teacher: the password is right, the student has not decided yet. */
 export const AuthPendingConsentSchema = z.object({ type: z.literal('auth.pending-consent') });
 
 /** Student -> teacher: the student allowed the session. No video or input before this message. */
@@ -35,6 +36,8 @@ export const ControlModeMessageSchema = z.object({
 
 /** Messages on the P2P `control` channel. Extended phase by phase. */
 export const ControlMessageSchema = z.discriminatedUnion('type', [
+  AuthOtpSchema,
+  AuthFailSchema,
   AuthPendingConsentSchema,
   AuthOkSchema,
   ControlModeMessageSchema,

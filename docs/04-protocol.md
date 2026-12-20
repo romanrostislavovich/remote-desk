@@ -10,11 +10,11 @@
 | `hello` | Student → S | `{role:'student', deviceId, deviceSecret, protocolVersion, appVersion, os}` | Первый запуск: сервер регистрирует ID. Последующие: проверяет secret |
 | `hello` | Teacher → S | `{role:'teacher', teacherKey, teacherName, protocolVersion, appVersion, os}` | teacherKey сверяется с env сервера |
 | `hello.ok` | S → C | `{}` | |
-| `device.status` | Teacher → S | `{deviceIds: string[]}` | Запрос онлайн-статуса для адресной книги |
-| `device.status.result` | S → Teacher | `{statuses: {deviceId, online}[]}` | |
+| `device.status` | Teacher → S | `{deviceIds: string[]}` (до 1000) | Запрос онлайн-статуса для адресной книги, раз в 10 с |
+| `device.status.result` | S → Teacher | `{online: string[]}` | Те из них, кто в сети |
 | `session.request` | Teacher → S | `{deviceId}` | |
 | `session.incoming` | S → Student | `{sessionId, teacherName}` | |
-| `session.ready` | S → оба | `{sessionId, iceServers}` | Можно начинать WebRTC. До фазы 5 `iceServers` пуст (только локальная сеть) |
+| `session.ready` | S → оба | `{sessionId, iceServers}` | Можно начинать WebRTC. `iceServers` — STUN/TURN с временными учётными данными (12 ч); пусто, если на сервере не задан `TURN_URLS` |
 | `rtc.offer` / `rtc.answer` | C ↔ S ↔ C | `{sessionId, sdp}` | Пересылка |
 | `rtc.ice` | C ↔ S ↔ C | `{sessionId, candidate}` | Пересылка |
 | `session.end` | любой | `{sessionId, reason}` | |
@@ -26,7 +26,7 @@
   Teacher сразу предлагает `recvonly`-видео и канал `control`. Студент отвечает с пустым sender
   и после согласия подставляет трек через `replaceTrack`, без повторного согласования.
 - `session.end.reason`: `declined`, `student-ended`, `teacher-ended`, `peer-disconnected`,
-  `consent-timeout` (60 с без ответа), `connection-failed`, `capture-failed`.
+  `consent-timeout` (60 с без ответа), `otp-timeout` (2 мин без верного пароля), `too-many-attempts`, `connection-failed`, `capture-failed`.
 - Обрыв signaling у любой стороны завершает сессию (`peer-disconnected`).
 - Первое сообщение — `hello` (не позже 10 с). При отказе сервер шлёт `error` и закрывает сокет с кодом
   `4000`. Код `4001` — то же устройство подключилось повторно, старое соединение заменено.
@@ -46,19 +46,18 @@
 
 ### control: авторизация сессии
 
-Реализовано: `auth.pending-consent` и `auth.ok` (пока без `elevated`). `auth.ok.access` — то, что разрешил студент:
-`"view-only"` или `"control"`; в этом же режиме сессия начинается. Отказ студента передаётся через
-`session.end {reason: 'declined'}`. `auth.otp` и `auth.fail` появятся в фазе 5.
-
 ```jsonc
-{ "type": "auth.otp", "otp": "7K3P9X" }                         // T → S
-{ "type": "auth.pending-consent" }                               // S → T: OTP верный, ждём студента
-{ "type": "auth.ok", "studentName": "Ivan", "os": "windows", "access": "control", "elevated": false } // S → T
-{ "type": "auth.fail", "reason": "bad-otp" | "declined" | "too-many-attempts" }
+{ "type": "auth.otp", "otp": "7K3P9X" }                         // T → S: первое сообщение
+{ "type": "auth.fail", "attemptsLeft": 2 }                       // S → T: неверно, можно прислать ещё раз
+{ "type": "auth.pending-consent" }                               // S → T: пароль верный, ждём студента
+{ "type": "auth.ok", "studentName": "Ivan", "os": "windows", "access": "control" } // S → T
 ```
 
-Агент студента **не включает видео и не обрабатывает ввод**, пока не отправил `auth.ok`.
-После 3 неверных OTP агент закрывает соединение и меняет OTP.
+- `auth.ok.access` — то, что разрешил студент: `"view-only"` или `"control"`; в этом же режиме сессия начинается.
+- Агент студента **не включает видео и не обрабатывает ввод**, пока не отправил `auth.ok`. Пароль проверяет его
+  main process, и до верного пароля студент запроса не видит.
+- После 3 неверных паролей агент завершает сессию (`session.end {reason: 'too-many-attempts'}`) и меняет пароль.
+  Отказ студента — `session.end {reason: 'declined'}`.
 
 ### control: экраны, режимы, состояния
 

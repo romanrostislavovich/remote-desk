@@ -1,0 +1,4 @@
+# Gets and renews the certificate on its own; the domain must point to this server.
+{$DOMAIN} {
+	reverse_proxy server:8080
+}

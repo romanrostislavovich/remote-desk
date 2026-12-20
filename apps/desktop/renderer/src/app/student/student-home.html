@@ -1,10 +1,18 @@
 <ng-container *transloco="let t">
   @let state = session.state();
 
-  @switch (state.phase) {
+  @switch (state.phase === 'connecting' ? 'idle' : state.phase) {
     @case ('idle') {
       <p class="hint">{{ t('mode.studentHint') }}</p>
 
+      @if (state.phase === 'connecting') {
+        <div class="ended connecting" role="status">
+          <span>{{ t('student.connecting', { name: state.teacherName }) }}</span>
+          <button mat-button type="button" (click)="session.decline()">
+            {{ t('student.decline') }}
+          </button>
+        </div>
+      }
       @if (state.endReason; as reason) {
         <p class="ended" role="status">{{ t('ended.' + reason) }}</p>
       }
@@ -26,8 +34,15 @@
         <mat-card-content class="device">
           <div class="label">{{ t('student.deviceId') }}</div>
           <div class="value">{{ deviceId() ?? '— — —' }}</div>
+          <div class="label otp-label">{{ t('student.otp') }}</div>
+          <div class="value otp">{{ otp() ?? '— —' }}</div>
           <p class="hint">{{ t('student.shareHint') }}</p>
         </mat-card-content>
+        <mat-card-actions align="end">
+          <button mat-button type="button" [disabled]="!otp()" (click)="password.renew()">
+            {{ t('student.otpRenew') }}
+          </button>
+        </mat-card-actions>
       </mat-card>
 
       <rd-connection-settings />
