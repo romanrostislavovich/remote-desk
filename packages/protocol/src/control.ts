@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ClipboardSetSchema, ClipboardSyncSchema } from './clipboard.js';
 import { OsSchema } from './common.js';
 import {
   ScreensGetThumbnailsSchema,
@@ -41,6 +42,8 @@ export const ControlMessageSchema = z.discriminatedUnion('type', [
   ScreensSelectSchema,
   ScreensGetThumbnailsSchema,
   ScreensThumbnailSchema,
+  ClipboardSetSchema,
+  ClipboardSyncSchema,
 ]);
 
 export type AuthOk = z.infer<typeof AuthOkSchema>;

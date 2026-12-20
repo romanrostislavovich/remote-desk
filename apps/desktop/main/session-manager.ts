@@ -32,6 +32,8 @@ export interface SessionManagerOptions {
   canControl: () => boolean;
   /** Control ended or moved to another monitor: release everything that is pressed. */
   releaseInput: () => void;
+  /** Files and clipboard may not be shared any more. */
+  sharingEnded: () => void;
   /** All connected monitors. */
   listScreens: () => ScreenInfo[];
 }
@@ -88,6 +90,14 @@ export class SessionManager {
       this.session.access === 'control' &&
       this.session.mode === 'control'
     );
+  }
+
+  /**
+   * Files and clipboard of this computer. The student gives them together with the control; the
+   * teacher works with their own ones. Also checked for every operation.
+   */
+  get sharingAllowed(): boolean {
+    return this.inputAllowed || (this.session?.role === 'teacher' && this.session.id !== null);
   }
 
   /** Teacher: ask for a session. */
@@ -169,7 +179,10 @@ export class SessionManager {
       return session.mode;
     }
     session.mode = mode;
-    if (mode === 'view-only') this.options.releaseInput();
+    if (mode === 'view-only') {
+      this.options.releaseInput();
+      this.options.sharingEnded();
+    }
     this.options.indicators.setMode(mode);
     return mode;
   }
@@ -272,6 +285,7 @@ export class SessionManager {
     const role = this.session?.role;
     this.session = null;
     clearTimeout(this.consentTimer);
+    this.options.sharingEnded();
     if (role === 'student') {
       this.options.releaseInput();
       this.options.setAttention(false);

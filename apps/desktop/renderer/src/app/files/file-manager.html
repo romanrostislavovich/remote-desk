@@ -1,0 +1,107 @@
+<ng-container *transloco="let t">
+  <div class="panels">
+    <rd-file-panel
+      #local
+      side="local"
+      [heading]="t('files.local')"
+      [active]="activeSide() === 'local'"
+      [acceptsDrop]="acceptsLocal"
+      (activated)="activeSide.set('local')"
+      (dragged)="dragSide = 'local'"
+      (dropped)="onDrop('local', $event)"
+    />
+    <rd-file-panel
+      #remote
+      side="remote"
+      [heading]="studentName()"
+      [active]="activeSide() === 'remote'"
+      [acceptsDrop]="acceptsRemote"
+      (activated)="activeSide.set('remote')"
+      (dragged)="dragSide = 'remote'"
+      (dropped)="onDrop('remote', $event)"
+    />
+  </div>
+
+  @if (error(); as code) {
+    <p class="error" role="alert">{{ t('files.error.' + code) }}</p>
+  }
+
+  <div class="commands">
+    @for (item of commands; track item.key) {
+      <button mat-stroked-button type="button" (click)="execute(item.command)">
+        {{ item.key }} {{ t('files.command.' + item.command) }}
+      </button>
+    }
+  </div>
+
+  @if (transfers.jobs().length) {
+    <div class="jobs">
+      @for (job of transfers.jobs(); track job.id) {
+        <div class="job" [class]="job.status">
+          <span class="title">
+            {{ job.request.direction === 'upload' ? '→' : '←' }} {{ job.title }}
+          </span>
+          <span class="details" role="status">
+            @switch (job.status) {
+              @case ('running') {
+                @if (job.total; as total) {
+                  {{
+                    t('files.progress', {
+                      bytes: bytes(job.bytes),
+                      total: bytes(total.bytes),
+                      files: job.files,
+                      count: total.files,
+                      speed: bytes(job.speed),
+                    })
+                  }}
+                  @if (timeLeft(job); as time) {
+                    · {{ t('files.timeLeft', { time }) }}
+                  }
+                }
+              }
+              @case ('done') {
+                {{ t('files.status.done', { files: job.files }) }}
+              }
+              @case ('failed') {
+                {{ t('files.error.' + (job.error ?? 'unknown')) }}
+              }
+              @default {
+                {{ t('files.status.' + job.status) }}
+              }
+            }
+          </span>
+          @if (job.status === 'waiting' || job.status === 'counting' || job.status === 'running') {
+            <button mat-button type="button" (click)="transfers.cancel(job.id)">
+              {{ t('files.dialog.cancel') }}
+            </button>
+          }
+          @if (job.status === 'running' || job.status === 'counting') {
+            <mat-progress-bar
+              class="bar"
+              [mode]="job.status === 'counting' ? 'indeterminate' : 'determinate'"
+              [value]="progress(job)"
+            />
+          }
+          @if (job.status === 'running' && (job.total?.files ?? 0) > manyFiles) {
+            <span class="extra">{{ t('files.manyFiles') }}</span>
+          }
+          @if (job.skippedCount) {
+            <details class="extra">
+              <summary>{{ t('files.skipped', { count: job.skippedCount }) }}</summary>
+              <ul>
+                @for (file of job.skipped; track $index) {
+                  <li>{{ file.path }}: {{ t('files.error.' + file.code) }}</li>
+                }
+              </ul>
+            </details>
+          }
+        </div>
+      }
+      @if (transfers.hasFinished()) {
+        <button mat-button type="button" class="clear" (click)="transfers.clearFinished()">
+          {{ t('files.clear') }}
+        </button>
+      }
+    </div>
+  }
+</ng-container>

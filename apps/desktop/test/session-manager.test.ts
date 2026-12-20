@@ -34,6 +34,7 @@ function setup() {
   const connection = { online: true };
   const native = { available: true };
   const releaseInput = vi.fn();
+  const sharingEnded = vi.fn();
   const displays = { list: [LEFT, MAIN, RIGHT] };
   const manager = new SessionManager({
     send: (message) => {
@@ -45,6 +46,7 @@ function setup() {
     setAttention,
     canControl: () => native.available,
     releaseInput,
+    sharingEnded,
     listScreens: () => displays.list,
   });
   const incoming = (): void =>
@@ -58,6 +60,7 @@ function setup() {
     connection,
     native,
     releaseInput,
+    sharingEnded,
     displays,
     incoming,
   };
@@ -231,6 +234,42 @@ describe('control', () => {
     incoming();
     expect(await manager.respond(CONTROL)).toMatchObject({ access: 'view-only' });
     expect(manager.inputAllowed).toBe(false);
+  });
+});
+
+describe('files and clipboard', () => {
+  it('are shared only while the teacher controls', async () => {
+    const { manager, sharingEnded, incoming } = setup();
+    incoming();
+    expect(manager.sharingAllowed).toBe(false);
+    await manager.respond(CONTROL);
+    expect(manager.sharingAllowed).toBe(true);
+    manager.setMode('view-only');
+    expect(manager.sharingAllowed).toBe(false);
+    expect(sharingEnded).toHaveBeenCalledOnce();
+    manager.setMode('control');
+    expect(manager.sharingAllowed).toBe(true);
+    manager.stop();
+    expect(manager.sharingAllowed).toBe(false);
+    expect(sharingEnded).toHaveBeenCalledTimes(2);
+  });
+
+  it('are not shared when the student allows viewing only', async () => {
+    const { manager, incoming } = setup();
+    incoming();
+    await manager.respond(VIEW);
+    manager.setMode('control');
+    expect(manager.sharingAllowed).toBe(false);
+  });
+
+  it('are available to the teacher during a session', () => {
+    const { manager } = setup();
+    manager.request('123456789');
+    expect(manager.sharingAllowed).toBe(false);
+    manager.handle({ type: 'session.ready', sessionId: ID, iceServers: [] });
+    expect(manager.sharingAllowed).toBe(true);
+    manager.stop();
+    expect(manager.sharingAllowed).toBe(false);
   });
 });
 

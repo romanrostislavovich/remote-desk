@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import type {
   ControlMessage,
   ControlMode,
@@ -9,6 +9,7 @@ import type {
 } from '@remote-desk/protocol';
 import type { SessionEvent } from '../../../../shared/api';
 import { DesktopApi } from '../core/desktop-api';
+import { FileTransfers } from '../files/file-transfers.service';
 import { TeacherPeer } from '../rtc/peer';
 
 type RequestError = Extract<SessionEvent, { type: 'request-failed' }>['code'];
@@ -26,6 +27,10 @@ export interface TeacherSessionState {
   activeScreenId: string | null;
   /** Data URLs by monitor id. */
   thumbnails: Record<string, string>;
+  /** The teacher's own switch of the shared clipboard. */
+  clipboard: boolean;
+  /** The same of the student. */
+  studentClipboard: boolean;
   /** Why the previous attempt or session ended; shown until the next one. */
   endReason: SessionEndReason | null;
   error: RequestError | null;
@@ -40,6 +45,8 @@ const IDLE: TeacherSessionState = {
   screens: [],
   activeScreenId: null,
   thumbnails: {},
+  clipboard: true,
+  studentClipboard: true,
   endReason: null,
   error: null,
 };
@@ -48,16 +55,23 @@ const IDLE: TeacherSessionState = {
 @Injectable({ providedIn: 'root' })
 export class TeacherSession {
   private readonly api = inject(DesktopApi).api;
+  private readonly files = inject(FileTransfers);
   private readonly current = signal<TeacherSessionState>(IDLE);
   private readonly incoming = signal<MediaStream | null>(null);
   readonly state = this.current.asReadonly();
   /** The picture; never exposed before the student has allowed the session. */
   readonly stream = computed(() => (this.current().phase === 'active' ? this.incoming() : null));
 
+  private readonly clipboardShared = computed(() => {
+    const { phase, mode, clipboard, studentClipboard } = this.current();
+    return phase === 'active' && mode === 'control' && clipboard && studentClipboard;
+  });
+
   private peer: TeacherPeer | null = null;
 
   constructor() {
     this.api.onSession((event) => this.onEvent(event));
+    effect(() => void this.api.enableClipboard(this.clipboardShared()));
   }
 
   async connect(deviceId: string): Promise<void> {
@@ -75,6 +89,12 @@ export class TeacherSession {
     if (phase !== 'active' || (mode === 'control' && access !== 'control')) return;
     this.current.update((s) => ({ ...s, mode }));
     this.peer?.send({ type: 'control.mode', mode });
+    if (mode === 'view-only') this.files.cancelAll();
+  }
+
+  setClipboard(enabled: boolean): void {
+    this.current.update((s) => ({ ...s, clipboard: enabled }));
+    this.peer?.send({ type: 'clipboard.sync', enabled });
   }
 
   /** The state changes when the student's computer confirms the switch. */
@@ -106,11 +126,16 @@ export class TeacherSession {
           onControl: (message) => this.onControl(message),
           onTrack: (stream) => this.incoming.set(stream),
         });
+        this.files.connect(this.peer.files);
         break;
       case 'signal':
         this.peer?.handleSignal(event.message);
         break;
+      case 'clipboard':
+        this.peer?.send({ type: 'clipboard.set', text: event.text });
+        break;
       case 'ended':
+        this.files.disconnect();
         this.peer?.close();
         this.peer = null;
         this.incoming.set(null);
@@ -122,6 +147,7 @@ export class TeacherSession {
         break;
       case 'incoming':
       case 'screens':
+      case 'file-activity':
         break;
     }
   }
@@ -156,6 +182,12 @@ export class TeacherSession {
             ? { ...s, thumbnails: { ...s.thumbnails, [message.screenId]: message.image } }
             : s,
         );
+        break;
+      case 'clipboard.set':
+        void this.api.applyClipboard(message.text);
+        break;
+      case 'clipboard.sync':
+        this.current.update((s) => ({ ...s, studentClipboard: message.enabled }));
         break;
       case 'control.mode':
       case 'screens.select':

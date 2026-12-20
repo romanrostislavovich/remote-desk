@@ -43,5 +43,7 @@ docker compose -f infra/docker-compose.dev.yml up --build   # server + coturn
 - The server refuses to start without `TEACHER_KEY`; `pnpm dev` supplies a local-only one (`src/dev.ts`).
 - The addon is copied to `apps/desktop/dist/native` by the desktop build: rebuild the desktop app after it.
 - The native addon is optional at runtime: the app must work (and show "unavailable") without it.
+- `--fake-input` (unpackaged only) pretends that the addon is there, so control, files and the clipboard can be
+  developed without it. The local e2e uses it; recycle bin and clipboard steps run only in CI (`process.env.CI`).
 - Smart App Control on the dev machine blocks unsigned binaries (cargo build scripts, .node): do not try to
   bypass it; use CI or ask the user.

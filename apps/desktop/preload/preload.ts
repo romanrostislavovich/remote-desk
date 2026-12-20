@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron';
 import { IPC, type RemoteDeskApi, type Unsubscribe } from '../shared/api';
 
 function subscribe<T>(channel: string, listener: (value: T) => void): Unsubscribe {
@@ -26,6 +26,17 @@ const api: RemoteDeskApi = {
   selectScreen: (screenId) => ipcRenderer.invoke(IPC.selectScreen, screenId),
   getThumbnails: () => ipcRenderer.invoke(IPC.getThumbnails),
   sendInput: (event) => ipcRenderer.send(IPC.sendInput, event),
+  enableClipboard: (enabled) => ipcRenderer.invoke(IPC.clipboardEnable, enabled),
+  applyClipboard: (text) => ipcRenderer.invoke(IPC.clipboardApply, text),
+  files: {
+    run: (operation) => ipcRenderer.invoke(IPC.filesRun, operation),
+    openReader: (id, sources) => ipcRenderer.invoke(IPC.filesOpenReader, { id, sources }),
+    read: (id) => ipcRenderer.invoke(IPC.filesRead, id),
+    openWriter: (id, options) => ipcRenderer.invoke(IPC.filesOpenWriter, { id, ...options }),
+    write: (id, parts) => ipcRenderer.invoke(IPC.filesWrite, { id, parts }),
+    close: (id) => ipcRenderer.invoke(IPC.filesClose, id),
+    pathOf: (file) => webUtils.getPathForFile(file),
+  },
   endSession: (reason) => ipcRenderer.invoke(IPC.endSession, reason),
   sendSignal: (message) => ipcRenderer.invoke(IPC.sendSignal, message),
   onSession: (listener) => subscribe(IPC.sessionEvent, listener),

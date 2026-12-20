@@ -7,6 +7,7 @@ import { ConnectionSettings } from '../connection/connection-settings';
 import { ConnectionService } from '../core/connection.service';
 import { DesktopApi } from '../core/desktop-api';
 import { formatDeviceId } from '../core/device-id';
+import { FileActivityList } from './file-activity-list';
 import { MacPermissions } from './mac-permissions';
 import { StudentSession } from './student-session.service';
 
@@ -19,6 +20,7 @@ import { StudentSession } from './student-session.service';
     TranslocoDirective,
     ConnectionSettings,
     MacPermissions,
+    FileActivityList,
   ],
   templateUrl: './student-home.html',
   styleUrl: './student-home.scss',

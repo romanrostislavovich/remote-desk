@@ -11,6 +11,25 @@
         <mat-button-toggle value="control">{{ t('viewer.control') }}</mat-button-toggle>
         <mat-button-toggle value="view-only">{{ t('viewer.viewOnly') }}</mat-button-toggle>
       </mat-button-toggle-group>
+      @if (controlling()) {
+        <button
+          mat-stroked-button
+          type="button"
+          [attr.aria-pressed]="filesOpen()"
+          (click)="toggleFiles()"
+        >
+          {{ filesOpen() ? t('viewer.closeFiles') : t('viewer.files') }}
+          @if (transferring() && !filesOpen()) {
+            <span aria-hidden="true">⇅</span>
+          }
+        </button>
+        <mat-slide-toggle
+          [checked]="session.state().clipboard"
+          (change)="session.setClipboard($event.checked); focusVideo()"
+        >
+          {{ t(session.state().studentClipboard ? 'viewer.clipboard' : 'viewer.clipboardOff') }}
+        </mat-slide-toggle>
+      }
     } @else {
       <span class="note">{{ t('viewer.noControl') }}</span>
     }
@@ -70,7 +89,10 @@
     </button>
   </div>
 
-  <div class="stage" [class.fit]="scale() === 'fit'">
+  <div class="stage" [class.fit]="scale() === 'fit'" [class.covered]="filesOpen()">
+    @if (filesOpen()) {
+      <rd-file-manager [studentName]="session.state().studentName || t('viewer.unnamed')" />
+    }
     @if (!hasPicture()) {
       <p class="loading" role="status">{{ t('viewer.loading') }}</p>
     }

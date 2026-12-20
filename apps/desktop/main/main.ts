@@ -1,6 +1,7 @@
 import {
   app,
   BrowserWindow,
+  clipboard,
   ipcMain,
   Menu,
   powerMonitor,
@@ -11,7 +12,7 @@ import {
   type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from 'electron';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { z } from 'zod';
 import {
   ControlModeSchema,
@@ -21,12 +22,16 @@ import {
   ScreenIdSchema,
   SessionEndReasonSchema,
 } from '@remote-desk/protocol';
-import { IPC, type AppInfo } from '../shared/api';
+import { IPC, type AppInfo, type SessionEvent } from '../shared/api';
+import { ClipboardSync } from './clipboard-sync';
 import { ConnectionManager } from './connection-manager';
+import { FileService } from './files/file-service';
+import { FileSystem, type Place } from './files/file-system';
 import { InputController } from './input-controller';
 import { getDisplays, getNativeInput } from './native';
 import { getCapabilities, requestPermission } from './permissions';
 import { parseDevUrl, parseProfile } from './profile';
+import { registerSharingIpc } from './register-sharing-ipc';
 import { setupPermissions } from './screen-capture';
 import { captureThumbnails, getScreenRect, listScreens } from './screens';
 import { SecretStore } from './secret-store';
@@ -105,6 +110,14 @@ function setAttention(needed: boolean): void {
   if (needed) mainWindow.showInactive();
 }
 
+/** The usual folders, with their names on this computer. */
+function usualFolders(): Place[] {
+  return (['home', 'desktop', 'documents', 'downloads'] as const).map((name) => {
+    const path = app.getPath(name);
+    return { name: basename(path), path };
+  });
+}
+
 function start(): void {
   // The default menu would catch shortcuts (Ctrl+W, Ctrl+R) that are meant for the student.
   // macOS needs its menu; there the page gets the keys first.
@@ -125,8 +138,33 @@ function start(): void {
     setAttention,
     canControl: () => getCapabilities().control,
     releaseInput: () => input.reset(),
+    sharingEnded: () => void files.closeAll(),
     listScreens,
   });
+  const files: FileService = new FileService({
+    fileSystem: new FileSystem({
+      home: app.getPath('home'),
+      places: usualFolders,
+      trash: (path) => shell.trashItem(path),
+    }),
+    isAllowed: () => sessions.sharingAllowed,
+    onActivity: (activity) => {
+      sendToMainWindow(IPC.sessionEvent, {
+        type: 'file-activity',
+        activity,
+      } satisfies SessionEvent);
+    },
+  });
+  const clipboardSync = new ClipboardSync(
+    {
+      readText: () => clipboard.readText(),
+      writeText: (text) => clipboard.writeText(text),
+      hasFormat: (format) => clipboard.has(`electron application/osclipboard;format="${format}"`),
+    },
+    () => sessions.sharingAllowed,
+    (text) =>
+      sendToMainWindow(IPC.sessionEvent, { type: 'clipboard', text } satisfies SessionEvent),
+  );
   const connection: ConnectionManager = new ConnectionManager({
     settings,
     secrets: new SecretStore(app.getPath('userData'), safeStorage),
@@ -148,7 +186,7 @@ function start(): void {
   screen.on('display-added', displaysChanged);
   screen.on('display-removed', displaysChanged);
   screen.on('display-metrics-changed', displaysChanged);
-  registerIpc(connection, sessions, indicators, input);
+  registerIpc(connection, sessions, indicators, input, files, clipboardSync);
 
   const openMainWindow = (): void => {
     const window = createWindow();
@@ -180,6 +218,8 @@ function registerIpc(
   sessions: SessionManager,
   indicators: SessionIndicators,
   input: InputController,
+  files: FileService,
+  clipboardSync: ClipboardSync,
 ): void {
   const isMain = (event: IpcMainInvokeEvent | IpcMainEvent): boolean =>
     mainWindow !== null && event.sender === mainWindow.webContents;
@@ -241,6 +281,7 @@ function registerIpc(
     const parsed = InputEventSchema.safeParse(payload);
     if (parsed.success) input.handle(parsed.data);
   });
+  registerSharingIpc((channel, handler) => handle(channel, isMain, handler), files, clipboardSync);
   handle(IPC.endSession, isMain, (reason) => sessions.end(SessionEndReasonSchema.parse(reason)));
   handle(IPC.sendSignal, isMain, (message) => sessions.signal(RtcMessageSchema.parse(message)));
 

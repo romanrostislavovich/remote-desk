@@ -18,7 +18,7 @@
     "deviceId": "Device ID",
     "shareHint": "Tell this ID to your teacher. Nobody can see your screen until you allow it.",
     "incomingTitle": "{{name}} wants to connect to your computer",
-    "incomingText": "The teacher will see everything on the screen you share. If you allow control, they can also use your mouse and keyboard. You can stop at any moment.",
+    "incomingText": "The teacher will see everything on the screen you share. You can stop at any moment.",
     "decline": "Decline",
     "starting": "Starting screen sharing…",
     "activeTitle": "{{name}} sees your screen",
@@ -29,7 +29,13 @@
     "controlUnavailable": "Control is not available on this computer, only viewing.",
     "controlTitle": "{{name}} controls your computer",
     "chooseScreens": "Monitors the teacher may see, from left to right:",
-    "activeFrame": "The bright frame marks the monitor the teacher sees now."
+    "activeFrame": "The bright frame marks the monitor the teacher sees now.",
+    "controlText": "If you allow control, until the end of the session the teacher can also:",
+    "controlInput": "use your mouse and keyboard;",
+    "controlFiles": "open, copy, change and delete any files on this computer;",
+    "controlClipboard": "share the clipboard: text you copy goes to the teacher.",
+    "filesOpen": "The teacher has access to your files. What they copy, rename or delete in the file manager is listed below.",
+    "clipboard": "Share the clipboard with the teacher"
   },
   "teacher": {
     "title": "Connect to a student",
@@ -98,12 +104,16 @@
     "mode": "Mode",
     "control": "Control",
     "viewOnly": "View only",
-    "noControl": "The student allowed viewing only"
+    "noControl": "The student allowed viewing only",
+    "files": "Files",
+    "closeFiles": "Back to the screen",
+    "clipboard": "Shared clipboard",
+    "clipboardOff": "Clipboard (off by the student)"
   },
   "banner": {
     "viewing": "{{name}} sees your screen",
     "stop": "Disconnect",
-    "controlling": "{{name}} controls your computer"
+    "controlling": "{{name}} controls your computer and files"
   },
   "permissions": {
     "title": "macOS permissions",
@@ -115,5 +125,71 @@
   "screen": {
     "monitor": "Monitor {{number}}",
     "main": "main"
+  },
+  "activity": {
+    "title": "What the teacher did with your files",
+    "sent": "Copied to the teacher",
+    "received": "Added",
+    "created": "Folder created",
+    "renamed": "Renamed",
+    "deleted": "Moved to the recycle bin"
+  },
+  "files": {
+    "local": "My computer",
+    "places": "Disks",
+    "home": "Home",
+    "refresh": "Refresh",
+    "path": "Folder path",
+    "column": {
+      "name": "Name",
+      "size": "Size",
+      "modified": "Modified"
+    },
+    "summary": "Items: {{count}}, {{size}}",
+    "selected": "Selected: {{count}}, {{size}}",
+    "command": {
+      "copy": "Copy",
+      "rename": "Rename",
+      "create-folder": "New folder",
+      "delete": "Delete"
+    },
+    "progress": "{{bytes}} of {{total}} · files: {{files}} of {{count}} · {{speed}}/s",
+    "timeLeft": "{{time}} left",
+    "manyFiles": "There are very many small files. An archive would be much faster.",
+    "skipped": "Not copied: {{count}}",
+    "clear": "Clear finished",
+    "status": {
+      "waiting": "Waiting",
+      "counting": "Counting files…",
+      "done": "Done, files: {{files}}",
+      "cancelled": "Cancelled"
+    },
+    "dialog": {
+      "create-folder": "New folder",
+      "rename": "Rename",
+      "delete": "Delete?",
+      "conflict": "Already exists",
+      "name": "Name",
+      "ok": "OK",
+      "cancel": "Cancel",
+      "deleteRemote": "These will be moved to the recycle bin on the student's computer:",
+      "deleteLocal": "These will be moved to the recycle bin on your computer:",
+      "more": "and {{count}} more",
+      "conflictText": "The target folder already has:",
+      "skip": "Skip",
+      "replace": "Replace",
+      "keepBoth": "Keep both"
+    },
+    "error": {
+      "not-allowed": "The access to the files is closed.",
+      "not-found": "Not found.",
+      "no-access": "No access.",
+      "exists": "This name is already taken.",
+      "in-use": "In use by another program or cannot be moved to the recycle bin.",
+      "no-space": "Not enough free space.",
+      "invalid-name": "This name is not allowed here.",
+      "damaged": "Damaged on the way.",
+      "unknown": "Something went wrong."
+    }
   }
 }

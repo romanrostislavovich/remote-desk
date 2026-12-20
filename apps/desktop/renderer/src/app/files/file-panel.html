@@ -1,0 +1,74 @@
+<ng-container *transloco="let t">
+  <div class="head">
+    <strong class="heading">{{ heading() }}</strong>
+    <button mat-button type="button" (click)="open('')">{{ t('files.places') }}</button>
+    <button mat-button type="button" (click)="open('~')">{{ t('files.home') }}</button>
+    <button mat-button type="button" (click)="reload()">{{ t('files.refresh') }}</button>
+  </div>
+  <form class="path" (submit)="$event.preventDefault(); open(path.value); focus()">
+    <input
+      #path
+      type="text"
+      spellcheck="false"
+      [value]="listing()?.path ?? ''"
+      [placeholder]="t('files.places')"
+      [attr.aria-label]="t('files.path')"
+    />
+  </form>
+
+  <div class="columns">
+    @for (key of sortKeys; track key) {
+      <button type="button" [class]="key" (click)="sortBy(key)">
+        {{ t('files.column.' + key) }}
+        @if (sort().key === key) {
+          <span aria-hidden="true">{{ sort().descending ? '▼' : '▲' }}</span>
+        }
+      </button>
+    }
+  </div>
+
+  <cdk-virtual-scroll-viewport
+    class="rows"
+    [itemSize]="rowHeight"
+    tabindex="0"
+    role="listbox"
+    aria-multiselectable="true"
+    [attr.aria-label]="heading()"
+    [attr.aria-busy]="loading()"
+    [class.loading]="loading()"
+  >
+    <div
+      *cdkVirtualFor="let row of rows(); let index = index"
+      class="row"
+      role="option"
+      draggable="true"
+      [attr.aria-selected]="row !== null && selected().has(row.name)"
+      [class.selected]="row !== null && selected().has(row.name)"
+      [class.cursor]="index === cursor()"
+      (mousedown)="onRowDown(index, $event)"
+      (dblclick)="openRow(index)"
+      (dragstart)="onDragStart(index, $event)"
+    >
+      @if (row) {
+        <span class="name" [title]="row.name">
+          <span class="icon" aria-hidden="true">{{ row.kind === 'folder' ? '📁' : '📄' }}</span>
+          {{ row.name }}{{ row.link ? ' ↗' : '' }}
+        </span>
+        <span class="size">{{ size(row) }}</span>
+        <span class="modified">{{ date(row) }}</span>
+      } @else {
+        <span class="name"><span class="icon" aria-hidden="true">⬆</span> ..</span>
+      }
+    </div>
+  </cdk-virtual-scroll-viewport>
+
+  <div class="status" role="status">
+    @if (error(); as code) {
+      <span class="error">{{ t('files.error.' + code) }}</span>
+    } @else if (summary().selected) {
+      {{ t('files.selected', { count: summary().selected, size: summary().selectedSize }) }}
+    } @else if (listing()?.parent !== null) {
+      {{ t('files.summary', { count: summary().count, size: summary().size }) }}
+    }
+  </div>
+</ng-container>
