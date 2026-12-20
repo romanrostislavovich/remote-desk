@@ -86,6 +86,7 @@ export class FileManager {
     const chosen = panel.chosen();
     this.error.set(null);
     if (!folder?.path) return; // the list of places
+    panel.focus(); // the command may come from a button
 
     switch (command) {
       case 'copy':
@@ -117,7 +118,6 @@ export class FileManager {
         break;
       }
     }
-    panel.focus();
   }
 
   protected async onDrop(to: Side, event: DragEvent): Promise<void> {
@@ -184,11 +184,15 @@ export class FileManager {
     await this.panel(side).reload(select);
   }
 
-  private ask(data: FileDialogData): Promise<FileDialogResult | undefined> {
+  private async ask(data: FileDialogData): Promise<FileDialogResult | undefined> {
     const dialog = this.dialog.open<FileDialog, FileDialogData, FileDialogResult>(FileDialog, {
       data,
       restoreFocus: false,
     });
-    return firstValueFrom(dialog.afterClosed());
+    const answer = await firstValueFrom(dialog.afterClosed());
+    // Right away, not after the operation: by then the user may be in the other panel, and the next
+    // key would act on the wrong files.
+    this.panel(this.activeSide()).focus();
+    return answer;
   }
 }
