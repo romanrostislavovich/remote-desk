@@ -73,8 +73,8 @@
 { "type": "elevation.request" }                                      // T → S: попросить перезапуск с правами админа
 { "type": "elevation.state", "elevated": true }                      // S → T
 { "type": "secure-desktop.active", "active": true }                  // S → T: открыт UAC / блокировка
-{ "type": "clipboard.set", "text": "...", "seq": 17 }                // оба направления
-{ "type": "clipboard.sync", "enabled": true }                         // T → S
+{ "type": "clipboard.set", "text": "..." }                           // оба направления, до 200 КБ; больше — не отправляется
+{ "type": "clipboard.sync", "enabled": true }                         // оба направления: свой переключатель стороны
 ```
 
 ### input-pointer / input-keys
@@ -99,24 +99,44 @@
 
 ### files
 
+Запросы шлёт только teacher. Student выполняет их, если разрешил управление и включён режим `control`, иначе отвечает
+`not-allowed`. `id` — номер запроса или передачи, его назначает teacher.
+
 ```jsonc
-// предложение передачи (файл или папка)
-{ "type": "transfer.offer", "transferId": "uuid", "kind": "file" | "folder", "name": "project",
-  "totalSize": 734003200, "fileCount": 152 }
-{ "type": "transfer.accept", "transferId": "uuid" }
-{ "type": "transfer.reject", "transferId": "uuid", "reason": "user-declined" | "no-space" }
-// манифест (для папки; для файла — одна запись)
-{ "type": "transfer.manifest", "transferId": "uuid",
-  "entries": [{ "fileIndex": 0, "path": "src/index.ts", "size": 1234 }, { "path": "assets/", "dir": true }] }
-// бинарные кадры: [16 B transferId][4 B fileIndex][8 B offset][payload ≤ 64 KB]
-{ "type": "file.done", "transferId": "uuid", "fileIndex": 0, "sha256": "..." }
-{ "type": "transfer.progress", "transferId": "uuid", "bytes": 52428800 }   // от получателя
-{ "type": "transfer.done", "transferId": "uuid" }
-{ "type": "transfer.cancel", "transferId": "uuid" }
+// файловый менеджер
+{ "type": "fs.request", "id": 1, "request": { "op": "list", "path": "C:\\work" } }   // "" — диски, "~" — домашняя папка
+{ "type": "fs.request", "id": 2, "request": { "op": "create-folder", "parent": "C:\\work", "name": "task" } }
+{ "type": "fs.request", "id": 3, "request": { "op": "rename", "path": "C:\\work\\a", "name": "b" } }
+{ "type": "fs.request", "id": 4, "request": { "op": "trash", "paths": ["C:\\work\\b"] } }
+{ "type": "fs.response", "id": 1, "more": false, "listing": { "path": "C:\\work", "parent": "C:\\", "separator": "\\",
+  "entries": [{ "name": "a.ts", "kind": "file", "link": false, "size": 1234, "modified": 1766000000000 }] } }
+{ "type": "fs.error", "id": 3, "code": "exists" }
+
+// передача: T → S, какая сторона отправляет файлы
+{ "type": "transfer.download", "id": 5, "sources": ["C:\\work\\task"] }                        // отправляет student
+{ "type": "transfer.upload", "id": 6, "targetFolder": "C:\\work", "conflict": "keep-both" }     // отправляет teacher
+// отправитель → получатель
+{ "type": "transfer.total", "id": 5, "total": { "files": 152, "bytes": 734003200 } }
+{ "type": "transfer.item", "id": 5, "item": { "type": "folder", "path": ["task"] } }
+{ "type": "transfer.item", "id": 5, "item": { "type": "file", "path": ["task", "a.ts"], "size": 1234, "modified": 1766000000000 } }
+// … бинарные кадры: [4 B id, big endian][данные ≤ 64 КБ], относятся к последнему file
+{ "type": "transfer.item", "id": 5, "item": { "type": "file-end", "sha256": "…" } }
+{ "type": "transfer.item", "id": 5, "item": { "type": "done" } }                               // ещё: file-failed, skipped
+// получатель → отправитель
+{ "type": "transfer.ack", "id": 5, "bytes": 52428800, "files": 12 }                            // записано на диск
+{ "type": "transfer.finished", "id": 5, "files": 152, "skippedCount": 0, "skipped": [] }
+// любая сторона
+{ "type": "transfer.cancel", "id": 5 }
+{ "type": "transfer.error", "id": 5, "code": "no-space" }
 ```
 
-Манифест большой папки (например `node_modules`) может содержать десятки тысяч записей, поэтому он
-отправляется частями. В UI показываем предупреждение: «Папка содержит 40 000 файлов — может, лучше архивом?»
+- Длинный список папки приходит несколькими `fs.response` с `more: true`.
+- Манифеста нет: папки и файлы идут потоком, заранее известны только количество и общий размер.
+- `conflict` (`replace` | `keep-both` | `skip`) относится к выбранным файлам и папкам.
+- Отправитель держит не больше 8 МБ неподтверждённых данных и около 1 МБ в `bufferedAmount`: ввод мыши и клавиатуры
+  идёт по тому же соединению.
+- Передачи идут по одной. Файл, который не удалось прочитать, пропускается и попадает в `skipped` (до 50 имён).
+- Коды ошибок: `not-allowed`, `not-found`, `no-access`, `exists`, `in-use`, `no-space`, `invalid-name`, `damaged`, `unknown`.
 
 ## Правила эволюции
 
