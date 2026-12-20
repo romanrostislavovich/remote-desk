@@ -47,6 +47,8 @@ bash infra/check-turn.sh                         # production coturn config; Lin
 - `--fake-input` (unpackaged only) pretends that the addon is there, so control, files and the clipboard can be
   developed without it. The local e2e uses it; recycle bin and clipboard steps run only in CI (`process.env.CI`).
 - The student's one-time password lives in `main/one-time-password.ts`; consent is requested only after it is right.
+- Elevation (ADR-0002): `main/elevation.ts` restarts the app through UAC and keeps only known parameters. Never pass
+  others on: the new instance has administrator rights. `--fake-input` also fakes this; `--fake-elevated` looks elevated.
 - `--force-relay` allows only TURN connections. The e2e has its own small TURN server (`e2e/turn-server.mjs`).
 - Smart App Control on the dev machine blocks unsigned binaries (cargo build scripts, .node): do not try to
   bypass it; use CI or ask the user.

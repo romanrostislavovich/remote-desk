@@ -75,13 +75,13 @@
 
 ## Фаза 6 — Права администратора, этап 1
 
-- [ ] «Перезапустить с правами администратора» (студент) и запрос от Teacher.
-- [ ] Определение Secure Desktop → заглушка у Teacher.
-- [ ] Тест: установка Node.js и VS Code на чистой Windows VM через RemoteDesk.
+- [x] «Перезапустить с правами администратора» (студент) и запрос от Teacher.
+- [x] Определение Secure Desktop → заглушка у Teacher; подсказка, если активно окно администратора.
+- [ ] Тест: установка Node.js и VS Code на чистой Windows VM через RemoteDesk ([чек-лист](10-manual-testing.md)).
 
 ## Фаза 7 — Упаковка и релиз
 
-- [ ] electron-builder: NSIS (Windows), dmg ad-hoc (macOS).
+- [ ] electron-builder: NSIS (Windows, в Program Files: приложение запускают и от администратора), dmg ad-hoc (macOS).
 - [ ] electron-updater (Windows), уведомление о версии (macOS).
 - [ ] CI-релиз в GitHub Releases.
 - [ ] Заявка в SignPath Foundation, подпись в CI.
