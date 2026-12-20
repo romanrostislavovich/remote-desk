@@ -9,6 +9,10 @@
         <p class="ended" role="status">{{ t('ended.' + reason) }}</p>
       }
 
+      @if (state.activity.length) {
+        <rd-file-activity-list [activity]="state.activity" />
+      }
+
       @if (capabilities.value()?.missingPermissions; as missing) {
         @if (missing.length) {
           <rd-mac-permissions [missing]="missing" />
@@ -78,6 +82,14 @@
               }
             </fieldset>
           }
+          @if (capabilities.value()?.control) {
+            <p class="control-text">{{ t('student.controlText') }}</p>
+            <ul class="control-list">
+              <li>{{ t('student.controlInput') }}</li>
+              <li>{{ t('student.controlFiles') }}</li>
+              <li>{{ t('student.controlClipboard') }}</li>
+            </ul>
+          }
           @if (capabilities.value()?.control === false) {
             <p class="hint">{{ t('student.controlUnavailable') }}</p>
           }
@@ -126,6 +138,15 @@
           @if (state.screens.length > 1) {
             <p>{{ t('student.activeFrame') }}</p>
           }
+          @if (state.mode === 'control') {
+            <p>{{ t('student.filesOpen') }}</p>
+            <mat-checkbox
+              [checked]="state.clipboard"
+              (change)="session.setClipboard($event.checked)"
+            >
+              {{ t('student.clipboard') }}
+            </mat-checkbox>
+          }
         </mat-card-content>
         <mat-card-actions align="end">
           <button mat-flat-button type="button" (click)="session.disconnect()">
@@ -133,6 +154,10 @@
           </button>
         </mat-card-actions>
       </mat-card>
+
+      @if (state.activity.length) {
+        <rd-file-activity-list [activity]="state.activity" />
+      }
     }
   }
 </ng-container>

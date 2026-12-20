@@ -6,6 +6,10 @@
 // Needs `pnpm build`. It shows windows, shares the screen with itself, and with the addon it
 // moves the real mouse and types into the student window, so leave the computer alone meanwhile.
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createHash, randomBytes } from 'node:crypto';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { sleep, Stand, until } from './harness.mjs';
 
 const PORT = 18080;
@@ -93,8 +97,13 @@ async function run() {
 
   await checkMonitors({ student, s, t, request, picture, ended });
 
-  const { control } = await s.eval('remoteDesk.getCapabilities()');
-  if (control) await checkControl({ student, s, t, request, picture, ended });
+  await checkFiles({ s, t, request, picture, ended });
+
+  // Not on a developer's computer: it would replace what they have copied.
+  if (process.env.CI) await checkClipboard({ s, t, request, picture, ended });
+
+  const { available } = await s.eval('remoteDesk.getDisplays()');
+  if (available) await checkControl({ student, s, t, request, picture, ended });
   else if (expectControl) assert.fail('Control is not available: is the native addon built?');
   else console.log('- control is skipped: the native addon is not built');
 
@@ -186,6 +195,191 @@ async function checkMonitors({ student, s, t, request, picture, ended }) {
   await ended();
   assert.deepEqual(await s.eval('remoteDesk.getThumbnails()'), []);
   step('switching between the allowed monitors');
+}
+
+/** Relative paths and checksums of everything in a folder. */
+function contents(folder) {
+  return readdirSync(folder, { recursive: true, withFileTypes: true })
+    .map((entry) => {
+      const path = join(entry.parentPath, entry.name);
+      const hash = entry.isFile() && createHash('sha256').update(readFileSync(path)).digest('hex');
+      return `${relative(folder, path)} ${hash}`;
+    })
+    .sort();
+}
+
+async function checkFiles({ s, t, request, picture, ended }) {
+  const mine = stand.folder('teacher');
+  const theirs = stand.folder('student');
+  const project = join(mine, 'Проєкт 🦔');
+  mkdirSync(join(project, 'src', 'empty'), { recursive: true });
+  writeFileSync(join(project, 'big.bin'), randomBytes(50 * 1024 * 1024));
+  for (let i = 0; i < 300; i++) writeFileSync(join(project, 'src', `${i}.ts`), `// ${i}`);
+  writeFileSync(join(mine, 'huge.bin'), Buffer.alloc(600 * 1024 * 1024));
+
+  await request();
+  await s.hasText('delete any files on this computer');
+  const refused = await s.eval(`remoteDesk.files.run({ op: 'list', path: '' })`);
+  assert.deepEqual(refused, { ok: false, code: 'not-allowed' });
+  await s.click('Allow control');
+  await picture();
+  await t.click('Files');
+
+  const panel = (side) => `document.querySelectorAll('rd-file-panel')[${side}]`;
+  const [LOCAL, REMOTE] = [0, 1];
+  const open = async (side, path) => {
+    await until('the panel', () => t.eval(`!!${panel(side)}?.querySelector('.row')`));
+    await t.eval(`(() => {
+      ${panel(side)}.querySelector('.path input').value = ${JSON.stringify(path)};
+      ${panel(side)}.querySelector('form').requestSubmit();
+    })()`);
+    await until(`${path} to open`, () =>
+      t.eval(`(${panel(side)}.querySelector('.path input').value === ${JSON.stringify(path)}) &&
+        !${panel(side)}.querySelector('.loading')`),
+    );
+  };
+  const select = (side, name) =>
+    until(`the row ${name}`, () =>
+      t.eval(`(() => {
+        const row = [...${panel(side)}.querySelectorAll('.row')]
+          .find((r) => r.querySelector('.name')?.title === ${JSON.stringify(name)});
+        if (!row) return false;
+        ${panel(side)}.querySelector('.rows').focus();
+        row.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+        return true;
+      })()`),
+    );
+  const press = async (key) => {
+    await t.command('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code: key });
+    await t.command('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key });
+  };
+  const finished = async (text) => {
+    await t.hasText(text);
+    await t.click('Clear finished');
+  };
+
+  await open(LOCAL, mine);
+  await open(REMOTE, theirs);
+  await select(LOCAL, 'Проєкт 🦔');
+  const started = Date.now();
+  await press('F5');
+  await finished('Done, files: 301');
+  console.log(`  50 MB and 300 small files: ${Date.now() - started} ms`);
+  assert.deepEqual(contents(join(theirs, 'Проєкт 🦔')), contents(project));
+
+  await select(LOCAL, 'Проєкт 🦔');
+  await press('F5');
+  await t.click('Keep both');
+  await finished('Done, files: 301');
+  assert.deepEqual(readdirSync(theirs).sort(), ['Проєкт 🦔', 'Проєкт 🦔 (2)']);
+  step('a folder is copied to the student, an existing one stays');
+
+  await select(REMOTE, 'Проєкт 🦔 (2)');
+  await press('F2');
+  await until('the dialog', () => t.eval(`!!document.querySelector('input[name=fileName]')`));
+  await t.fill('fileName', 'result');
+  await t.click('OK');
+  await select(REMOTE, 'result');
+  await press('F5');
+  await finished('Done, files: 301');
+  assert.deepEqual(contents(join(mine, 'result')), contents(project));
+  await s.hasText('Renamed');
+  await s.hasText('Copied to the teacher');
+  step('renaming and copying from the student; the student sees what was done');
+
+  if (process.env.CI) {
+    // Not on a developer's computer: it would fill the recycle bin.
+    await select(REMOTE, 'result');
+    await press('F8');
+    await t.hasText("on the student's computer");
+    await t.click('Delete');
+    await until('the deletion', () => !readdirSync(theirs).includes('result'));
+    await s.hasText('Moved to the recycle bin');
+    step('deleting to the recycle bin');
+  }
+
+  const before = readdirSync(theirs);
+  const partial = () => readdirSync(theirs).some((name) => name.endsWith('.rdpart'));
+  await select(LOCAL, 'huge.bin');
+  await press('F5');
+  await until('a partial file', partial);
+  await t.click('Cancel');
+  await t.hasText('Cancelled');
+  await until('the partial file to disappear', () => !partial());
+  await t.click('Clear finished');
+
+  await select(LOCAL, 'huge.bin');
+  await press('F5');
+  await until('a partial file', partial);
+  await t.click('View only');
+  await until('the partial file to disappear', () => !partial());
+  assert.deepEqual(readdirSync(theirs), before);
+  assert.deepEqual(await s.eval(`remoteDesk.files.run({ op: 'list', path: '' })`), refused);
+  step('cancelling and view-only mode stop a transfer and leave nothing behind');
+
+  await t.click('Disconnect');
+  await s.hasText('The teacher ended the session');
+  await s.hasText('What the teacher did with your files');
+  await ended();
+}
+
+/**
+ * Both instances share one system clipboard, so the messages are checked instead: they are
+ * recorded on the way out, and one is sent by hand.
+ */
+async function checkClipboard({ s, t, request, picture, ended }) {
+  const powershell = (command) =>
+    execFileSync('powershell', ['-NoProfile', '-Command', command], { encoding: 'utf8' }).trim();
+  const copy = (text) => powershell(`Set-Clipboard -Value '${text}'`);
+  const sent = (page, text) => page.eval(`sentMessages.some((m) => m.includes('${text}'))`);
+  for (const page of [s, t]) {
+    await page.eval(`(() => {
+      globalThis.sentMessages = [];
+      const send = RTCDataChannel.prototype.send;
+      RTCDataChannel.prototype.send = function (data) {
+        if (this.label === 'control') {
+          globalThis.controlChannel = this;
+          sentMessages.push(String(data));
+        }
+        return send.call(this, data);
+      };
+    })()`);
+  }
+  const toggle = () => t.eval(`document.querySelector('mat-slide-toggle button').click()`);
+
+  copy('before the session');
+  await request();
+  await s.click('Allow control');
+  await picture();
+  await sleep(1500);
+  copy('copied now');
+  await until('the student to send the text', () => sent(s, 'copied now'));
+  await until('the teacher to send the text', () => sent(t, 'copied now'));
+  assert.equal(await sent(s, 'before the session'), false);
+  assert.equal(await sent(t, 'before the session'), false);
+
+  await toggle();
+  await until('the switch to be sent', () => sent(t, 'clipboard.sync'));
+  await sleep(500);
+  await s.eval(`controlChannel.send('{"type":"clipboard.set","text":"must not arrive"}')`);
+  await t.eval(`controlChannel.send('{"type":"clipboard.set","text":"must not arrive"}')`);
+  await sleep(1500);
+  assert.equal(powershell('Get-Clipboard'), 'copied now');
+  copy('while it is off');
+  await sleep(1500);
+  assert.equal(await sent(s, 'while it is off'), false);
+
+  await toggle();
+  await sleep(1000);
+  await t.eval(`controlChannel.send('{"type":"clipboard.set","text":"from the teacher"}')`);
+  await until(
+    'the text in the clipboard',
+    () => powershell('Get-Clipboard') === 'from the teacher',
+  );
+  step('the clipboard is shared only while it is switched on');
+
+  await t.click('Disconnect');
+  await ended();
 }
 
 async function checkControl({ student, s, t, request, picture, ended }) {

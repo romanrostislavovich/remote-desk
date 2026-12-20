@@ -12,9 +12,12 @@ import {
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatMenuModule } from '@angular/material/menu';
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { TranslocoDirective } from '@jsverse/transloco';
 import { DesktopApi } from '../core/desktop-api';
 import { SettingsService } from '../core/settings.service';
+import { FileManager } from '../files/file-manager';
+import { FileTransfers } from '../files/file-transfers.service';
 import { InputCapture } from './input-capture';
 import { shouldSwapModifiers } from './input-mapping';
 import { TeacherSession } from './teacher-session.service';
@@ -27,7 +30,14 @@ interface KeyboardLock {
 /** The student's screen: fit to the window or 1:1 pixels, full screen, mouse and keyboard. */
 @Component({
   selector: 'rd-session-viewer',
-  imports: [MatButtonModule, MatButtonToggleModule, MatMenuModule, TranslocoDirective],
+  imports: [
+    MatButtonModule,
+    MatButtonToggleModule,
+    MatMenuModule,
+    MatSlideToggleModule,
+    TranslocoDirective,
+    FileManager,
+  ],
   templateUrl: './session-viewer.html',
   styleUrl: './session-viewer.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -41,6 +51,7 @@ export class SessionViewer {
   private readonly api = inject(DesktopApi).api;
   private readonly settings = inject(SettingsService).settings;
   protected readonly session = inject(TeacherSession);
+  private readonly transfers = inject(FileTransfers);
 
   private readonly video = viewChild.required<ElementRef<HTMLVideoElement>>('video');
   private readonly app = resource({ loader: () => this.api.getAppInfo() });
@@ -51,6 +62,12 @@ export class SessionViewer {
   private readonly pixelRatio = signal(window.devicePixelRatio);
 
   protected readonly controlling = computed(() => this.session.state().mode === 'control');
+  private readonly filesRequested = signal(false);
+  /** The file manager covers the picture; the mouse and the keyboard belong to it then. */
+  protected readonly filesOpen = computed(() => this.filesRequested() && this.controlling());
+  protected readonly transferring = computed(() =>
+    this.transfers.jobs().some(({ status }) => status === 'counting' || status === 'running'),
+  );
   protected readonly hasPicture = computed(() => this.videoWidth() > 0);
   /** One video pixel per physical pixel, whatever the display scaling is. */
   protected readonly cssWidth = computed(() =>
@@ -69,6 +86,7 @@ export class SessionViewer {
       const app = this.app.value();
       const screenId = this.activeScreenId();
       if (!app || !this.controlling() || !this.hasPicture() || !screenId) return;
+      if (this.filesOpen()) return;
       const capture = new InputCapture(this.video().nativeElement, {
         send: (event) => this.session.sendInput(event),
         screenId,
@@ -77,6 +95,10 @@ export class SessionViewer {
       });
       onCleanup(() => capture.stop());
     });
+  }
+
+  protected toggleFiles(): void {
+    this.filesRequested.update((open) => !open);
   }
 
   protected setScale(scale: 'fit' | 'actual'): void {
@@ -110,6 +132,6 @@ export class SessionViewer {
 
   /** A click on the toolbar takes the focus, and the keys must keep going to the student. */
   protected focusVideo(): void {
-    if (this.controlling()) this.video().nativeElement.focus();
+    if (this.controlling() && !this.filesOpen()) this.video().nativeElement.focus();
   }
 }

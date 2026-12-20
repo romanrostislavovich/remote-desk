@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   ClientMessageSchema,
   ControlMessageSchema,
+  FilesMessageSchema,
   InputEventSchema,
   KeysChannelEventSchema,
   ServerMessageSchema,
   type ClientMessage,
   type ControlMessage,
+  type FilesMessage,
   type InputEvent,
   type ServerMessage,
 } from '../src/index.js';
@@ -72,6 +74,8 @@ describe('control channel schemas', () => {
       },
       { type: 'screens.select', screenId: '1' },
       { type: 'screens.get-thumbnails' },
+      { type: 'clipboard.set', text: 'const a = 1;' },
+      { type: 'clipboard.sync', enabled: false },
       { type: 'screens.thumbnail', screenId: '1', image: 'data:image/jpeg;base64,/9j/4A==' },
     ];
     for (const msg of messages) expect(ControlMessageSchema.parse(roundTrip(msg))).toEqual(msg);
@@ -124,5 +128,48 @@ describe('input schemas', () => {
     expect(KeysChannelEventSchema.safeParse({ t: 'pm', s: '1', x: 0, y: 0, n: 0 }).success).toBe(
       false,
     );
+  });
+});
+
+describe('files channel schemas', () => {
+  it('round-trips messages', () => {
+    const entry = { name: 'a.ts', kind: 'file', link: false, size: 1, modified: 1.5 } as const;
+    const messages: FilesMessage[] = [
+      { type: 'fs.request', id: 1, request: { op: 'list', path: '' } },
+      { type: 'fs.request', id: 2, request: { op: 'rename', path: 'C:\\a', name: 'b' } },
+      { type: 'fs.request', id: 3, request: { op: 'trash', paths: ['/a', '/b'] } },
+      {
+        type: 'fs.response',
+        id: 1,
+        listing: { path: '/', parent: '', separator: '/', entries: [entry] },
+        more: false,
+      },
+      { type: 'fs.error', id: 1, code: 'not-found' },
+      { type: 'transfer.download', id: 4, sources: ['/a'] },
+      { type: 'transfer.upload', id: 5, targetFolder: '/a', conflict: 'replace' },
+      { type: 'transfer.total', id: 5, total: { files: 1, bytes: 5e12 } },
+      { type: 'transfer.item', id: 5, item: { type: 'folder', path: ['a', 'b'] } },
+      { type: 'transfer.item', id: 5, item: { type: 'file-end', sha256: 'a'.repeat(64) } },
+      { type: 'transfer.ack', id: 5, bytes: 10, files: 0 },
+      {
+        type: 'transfer.finished',
+        id: 5,
+        files: 1,
+        skippedCount: 1,
+        skipped: [{ path: 'a/b', code: 'in-use' }],
+      },
+      { type: 'transfer.cancel', id: 5 },
+    ];
+    for (const msg of messages) expect(FilesMessageSchema.parse(roundTrip(msg))).toEqual(msg);
+  });
+
+  it('rejects unknown operations and empty paths', () => {
+    const invalid = [
+      { type: 'fs.request', id: 1, request: { op: 'execute', path: '/a' } },
+      { type: 'fs.request', id: -1, request: { op: 'list', path: '' } },
+      { type: 'transfer.download', id: 1, sources: [] },
+      { type: 'transfer.item', id: 1, item: { type: 'folder', path: [] } },
+    ];
+    for (const msg of invalid) expect(FilesMessageSchema.safeParse(msg).success).toBe(false);
   });
 });

@@ -1,3 +1,4 @@
+import { app } from 'electron';
 import { join } from 'node:path';
 import type { DisplayInfo, DisplaysResult } from '../shared/api';
 
@@ -29,10 +30,24 @@ function load(): NativeModule | Error {
   return cached;
 }
 
+/**
+ * `--fake-input`: develop and test control without the addon. Nothing is applied to the computer,
+ * the consent is needed as usual. Never in a packaged app.
+ */
+const fakeInput: NativeInput | null =
+  !app.isPackaged && process.argv.includes('--fake-input')
+    ? {
+        pointerMove: () => undefined,
+        pointerButton: () => undefined,
+        wheel: () => undefined,
+        key: () => true,
+      }
+    : null;
+
 /** Null when the addon is missing or blocked: the app then offers viewing only. */
 export function getNativeInput(): NativeInput | null {
   const native = load();
-  return native instanceof Error ? null : native;
+  return native instanceof Error ? fakeInput : native;
 }
 
 /** The native addon is optional in development: the app must work without it. */

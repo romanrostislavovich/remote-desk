@@ -1,8 +1,15 @@
-import { Injectable, inject, signal } from '@angular/core';
-import type { AuthOk, ControlMode, ScreenInfo, SessionEndReason } from '@remote-desk/protocol';
-import type { ScreensState, SessionEvent } from '../../../../shared/api';
+import { Injectable, computed, effect, inject, signal } from '@angular/core';
+import type {
+  AuthOk,
+  ControlMessage,
+  ControlMode,
+  ScreenInfo,
+  SessionEndReason,
+} from '@remote-desk/protocol';
+import type { FileActivity, ScreensState, SessionEvent } from '../../../../shared/api';
 import { DesktopApi } from '../core/desktop-api';
 import { SettingsService } from '../core/settings.service';
+import { FileServer } from '../files/file-server';
 import { StudentPeer } from '../rtc/peer';
 
 export interface StudentSessionState {
@@ -14,6 +21,12 @@ export interface StudentSessionState {
   checkedScreens: string[];
   /** What the teacher can do right now. */
   mode: ControlMode;
+  /** The student's own switch of the shared clipboard. */
+  clipboard: boolean;
+  /** The same of the teacher. */
+  teacherClipboard: boolean;
+  /** What the teacher did with the files, the newest first. Also shown after the session. */
+  activity: FileActivity[];
   /** Why the previous session ended; shown until the next one. */
   endReason: SessionEndReason | null;
 }
@@ -24,9 +37,13 @@ const IDLE: StudentSessionState = {
   screens: [],
   checkedScreens: [],
   mode: 'view-only',
+  clipboard: true,
+  teacherClipboard: true,
+  activity: [],
   endReason: null,
 };
 const MAX_FRAME_RATE = 30;
+const MAX_ACTIVITY = 500;
 /** A removed monitor ends its track; the main process needs a moment to pick another one. */
 const RECAPTURE_DELAY_MS = 1000;
 
@@ -38,7 +55,13 @@ export class StudentSession {
   private readonly current = signal<StudentSessionState>(IDLE);
   readonly state = this.current.asReadonly();
 
+  private readonly clipboardShared = computed(() => {
+    const { phase, mode, clipboard, teacherClipboard } = this.current();
+    return phase === 'active' && mode === 'control' && clipboard && teacherClipboard;
+  });
+
   private peer: StudentPeer | null = null;
+  private files: FileServer | null = null;
   /** Set once the student has agreed; nothing is captured without it. */
   private auth: AuthOk | null = null;
   private track: MediaStreamTrack | null = null;
@@ -53,6 +76,7 @@ export class StudentSession {
 
   constructor() {
     this.api.onSession((event) => this.onEvent(event));
+    effect(() => void this.api.enableClipboard(this.clipboardShared()));
   }
 
   async accept(requested: ControlMode, screenIds: string[]): Promise<void> {
@@ -86,6 +110,33 @@ export class StudentSession {
 
   async disconnect(): Promise<void> {
     await this.api.endSession('student-ended');
+  }
+
+  setClipboard(enabled: boolean): void {
+    this.current.update((s) => ({ ...s, clipboard: enabled }));
+    this.peer?.send({ type: 'clipboard.sync', enabled });
+  }
+
+  private onControl(peer: StudentPeer, message: ControlMessage): void {
+    switch (message.type) {
+      case 'control.mode':
+        this.onMode(message.mode);
+        break;
+      case 'screens.select':
+        void this.api.selectScreen(message.screenId);
+        break;
+      case 'screens.get-thumbnails':
+        void this.sendThumbnails(peer);
+        break;
+      case 'clipboard.set':
+        void this.api.applyClipboard(message.text);
+        break;
+      case 'clipboard.sync':
+        this.current.update((s) => ({ ...s, teacherClipboard: message.enabled }));
+        break;
+      default:
+        break; // only the student sends the others
+    }
   }
 
   private onMode(mode: ControlMode): void {
@@ -175,7 +226,7 @@ export class StudentSession {
     this.sendingThumbnails = true;
     try {
       const thumbnails = await this.api.getThumbnails();
-      if (this.peer === peer) peer.sendThumbnails(thumbnails);
+      for (const thumbnail of thumbnails) peer.send({ type: 'screens.thumbnail', ...thumbnail });
     } catch (err) {
       console.error('Thumbnails are not available', err);
     } finally {
@@ -202,9 +253,8 @@ export class StudentSession {
           iceServers: event.iceServers,
           send: (message) => void this.api.sendSignal(message),
           onFailed: () => void this.api.endSession('connection-failed'),
-          onMode: (mode) => this.onMode(mode),
-          onSelectScreen: (id) => void this.api.selectScreen(id),
-          onGetThumbnails: () => void this.sendThumbnails(peer),
+          onControl: (message) => this.onControl(peer, message),
+          onFiles: (channel) => (this.files = new FileServer(channel, this.api.files)),
           onInput: (input) => this.api.sendInput(input),
         });
         this.peer = peer;
@@ -216,15 +266,26 @@ export class StudentSession {
       case 'screens':
         this.onScreens(event);
         break;
+      case 'clipboard':
+        this.peer?.send({ type: 'clipboard.set', text: event.text });
+        break;
+      case 'file-activity':
+        this.current.update((s) => ({
+          ...s,
+          activity: [event.activity, ...s.activity].slice(0, MAX_ACTIVITY),
+        }));
+        break;
       case 'ended':
         this.auth = null;
         this.capturedId = null;
         this.revision++;
         this.track?.stop();
         this.track = null;
+        this.files?.close();
+        this.files = null;
         this.peer?.close();
         this.peer = null;
-        this.current.set({ ...IDLE, endReason: event.reason });
+        this.current.update(({ activity }) => ({ ...IDLE, activity, endReason: event.reason }));
         break;
     }
   }

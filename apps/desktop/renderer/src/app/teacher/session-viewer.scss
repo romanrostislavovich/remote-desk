@@ -42,6 +42,15 @@ video {
   color: var(--mat-sys-on-surface-variant);
 }
 
+/* The picture keeps playing, but must not scroll behind the file manager. */
+.covered {
+  overflow: hidden;
+
+  video {
+    visibility: hidden;
+  }
+}
+
 .fit {
   overflow: hidden;
 

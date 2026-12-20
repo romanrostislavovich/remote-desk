@@ -1,19 +1,19 @@
 import {
   CONTROL_CHANNEL,
   ControlMessageSchema,
+  FILES_CHANNEL,
   INPUT_KEYS_CHANNEL,
   INPUT_POINTER_CHANNEL,
   KeysChannelEventSchema,
   PointerMoveSchema,
   type AuthOk,
   type ControlMessage,
-  type ControlMode,
   type IceServer,
   type InputEvent,
   type RtcMessage,
   type ScreenInfo,
 } from '@remote-desk/protocol';
-import type { ScreensState, ScreenThumbnail } from '../../../../shared/api';
+import type { ScreensState } from '../../../../shared/api';
 
 /** Enough for sharp text at 1080p–1440p; WebRTC goes lower on its own when the network is slow. */
 const MAX_VIDEO_BITRATE = 8_000_000;
@@ -99,6 +99,7 @@ export class TeacherPeer extends Peer {
   private readonly control: RTCDataChannel;
   private readonly pointer: RTCDataChannel;
   private readonly keys: RTCDataChannel;
+  readonly files: RTCDataChannel;
 
   constructor(
     options: PeerOptions & {
@@ -117,6 +118,7 @@ export class TeacherPeer extends Peer {
       maxRetransmits: 0,
     });
     this.keys = this.pc.createDataChannel(INPUT_KEYS_CHANNEL);
+    this.files = this.pc.createDataChannel(FILES_CHANNEL);
     this.pc.addTransceiver('video', { direction: 'recvonly' });
     this.pc.addEventListener('track', ({ track }) => options.onTrack(new MediaStream([track])));
 
@@ -158,10 +160,9 @@ export class StudentPeer extends Peer {
 
   constructor(
     options: PeerOptions & {
-      onMode: (mode: ControlMode) => void;
-      /** Not filtered here either: the student may not have allowed this monitor. */
-      onSelectScreen: (screenId: string) => void;
-      onGetThumbnails: () => void;
+      /** Messages of the teacher. Not filtered here: the main process checks the permissions. */
+      onControl: (message: ControlMessage) => void;
+      onFiles: (channel: RTCDataChannel) => void;
       /** Not filtered here: the main process checks the permission for every event. */
       onInput: (event: InputEvent) => void;
     },
@@ -179,12 +180,11 @@ export class StudentPeer extends Peer {
         });
         return;
       }
+      if (channel.label === FILES_CHANNEL) return options.onFiles(channel);
       if (channel.label !== CONTROL_CHANNEL) return channel.close();
       listen((data) => {
         const message = parse(ControlMessageSchema, data);
-        if (message?.type === 'control.mode') options.onMode(message.mode);
-        if (message?.type === 'screens.select') options.onSelectScreen(message.screenId);
-        if (message?.type === 'screens.get-thumbnails') options.onGetThumbnails();
+        if (message) options.onControl(message);
       });
       const onOpen = (): void => {
         this.channel = channel;
@@ -220,10 +220,8 @@ export class StudentPeer extends Peer {
     });
   }
 
-  sendThumbnails(thumbnails: ScreenThumbnail[]): void {
-    for (const thumbnail of thumbnails) {
-      sendControl(this.channel, { type: 'screens.thumbnail', ...thumbnail });
-    }
+  send(message: ControlMessage): void {
+    sendControl(this.channel, message);
   }
 
   override close(): void {

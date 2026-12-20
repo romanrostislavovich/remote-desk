@@ -1,7 +1,7 @@
 // Minimal driver for end-to-end checks: starts the server and app instances and controls the
 // windows over the Chrome DevTools Protocol. No dependencies.
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -113,6 +113,14 @@ class Page {
 export class Stand {
   #children = [];
   #dir = mkdtempSync(join(tmpdir(), 'remote-desk-e2e-'));
+
+  /** Temporary folder for the files of a test; deleted at the end. */
+  folder(name) {
+    const path = join(this.#dir, 'files', name);
+    mkdirSync(path, { recursive: true });
+    return path;
+  }
+
   #nextDebugPort = 9331;
 
   #run(command, args, options) {
@@ -143,7 +151,8 @@ export class Stand {
   async startApp(name) {
     const debugPort = this.#nextDebugPort++;
     const args = [
-      ...(packaged ? [] : ['.']),
+      // The fake input makes the control testable without the native addon; ignored if packaged.
+      ...(packaged ? [] : ['.', '--fake-input']),
       `--user-data-dir=${join(this.#dir, name)}`,
       `--remote-debugging-port=${debugPort}`,
     ];

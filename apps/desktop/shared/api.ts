@@ -1,11 +1,18 @@
 import type {
   ControlMode,
   ErrorCode,
+  FileConflict,
+  FileErrorCode,
+  FileListing,
+  FileOperation,
   IceServer,
   InputEvent,
   RtcMessage,
   ScreenInfo,
   SessionEndReason,
+  SkippedFile,
+  TransferItem,
+  TransferTotal,
 } from '@remote-desk/protocol';
 import type { Settings, SettingsPatch } from './settings';
 
@@ -77,12 +84,53 @@ export interface ScreenThumbnail {
   image: string;
 }
 
+/** Something the teacher did with the files of this computer. */
+export interface FileActivity {
+  action: 'sent' | 'received' | 'created' | 'renamed' | 'deleted';
+  path: string;
+  time: number;
+}
+
+export type FileResult<T> = { ok: true; value: T } | { ok: false; code: FileErrorCode };
+
+/** Part of a transfer as it goes between the disk and the data channel. */
+export type TransferPart = TransferItem | { type: 'chunk'; data: Uint8Array };
+
+export interface TransferResult {
+  files: number;
+  skippedCount: number;
+  /** The first of them. */
+  skipped: SkippedFile[];
+}
+
+/**
+ * Files of this computer. Works only during a session: for the teacher always, for the student
+ * while the teacher is allowed to control and does so.
+ */
+export interface FilesApi {
+  run(operation: FileOperation): Promise<FileResult<FileListing | null>>;
+  openReader(id: number, sources: string[]): Promise<FileResult<TransferTotal>>;
+  /** The next parts; the last one is `done`. */
+  read(id: number): Promise<FileResult<TransferPart[]>>;
+  openWriter(
+    id: number,
+    options: { targetFolder: string; conflict: FileConflict; bytes: number },
+  ): Promise<FileResult<null>>;
+  write(id: number, parts: TransferPart[]): Promise<FileResult<TransferResult>>;
+  /** Ends a transfer at any point and removes an incomplete file. */
+  close(id: number): Promise<void>;
+  /** Path of a file dropped on the window. */
+  pathOf(file: File): string;
+}
+
 /** What the main process tells the renderer about the current session. */
 export type SessionEvent =
   | { type: 'incoming'; teacherName: string; screens: ScreenInfo[] }
   | ({ type: 'screens' } & ScreensState)
   | { type: 'ready'; sessionId: string; iceServers: IceServer[] }
   | { type: 'signal'; message: RtcMessage }
+  | { type: 'clipboard'; text: string }
+  | { type: 'file-activity'; activity: FileActivity }
   | { type: 'ended'; reason: SessionEndReason }
   | { type: 'request-failed'; code: ErrorCode | 'NOT_CONNECTED' };
 
@@ -125,6 +173,11 @@ export interface RemoteDeskApi {
   getThumbnails(): Promise<ScreenThumbnail[]>;
   /** Student: input of the teacher. The main process decides whether to apply it. */
   sendInput(event: InputEvent): void;
+  /** Copied text comes as a `clipboard` event. Has an effect only while sharing is allowed. */
+  enableClipboard(enabled: boolean): Promise<void>;
+  /** Text copied on the other computer. */
+  applyClipboard(text: string): Promise<void>;
+  files: FilesApi;
   endSession(reason: SessionEndReason): Promise<void>;
   sendSignal(message: RtcMessage): Promise<void>;
   onSession(listener: (event: SessionEvent) => void): Unsubscribe;
@@ -150,6 +203,14 @@ export const IPC = {
   selectScreen: 'session:select-screen',
   getThumbnails: 'session:get-thumbnails',
   sendInput: 'session:input',
+  clipboardEnable: 'clipboard:enable',
+  clipboardApply: 'clipboard:apply',
+  filesRun: 'files:run',
+  filesOpenReader: 'files:open-reader',
+  filesRead: 'files:read',
+  filesOpenWriter: 'files:open-writer',
+  filesWrite: 'files:write',
+  filesClose: 'files:close',
   endSession: 'session:end',
   sendSignal: 'session:signal',
   sessionEvent: 'session:event',

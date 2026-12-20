@@ -5,6 +5,7 @@ import type {
   Capabilities,
   ConnectionState,
   DisplaysResult,
+  FilesApi,
   RemoteDeskApi,
   ScreenThumbnail,
   Unsubscribe,
@@ -13,6 +14,7 @@ import type { ControlMode } from '@remote-desk/protocol';
 import { parseSettings, type Settings, type SettingsPatch } from '../../../../shared/settings';
 
 const noop = (): void => undefined;
+const NO_FILES = { ok: false, code: 'not-allowed' } as const;
 
 /** Fallback used when the UI runs in a plain browser (`ng serve` without Electron). */
 class BrowserFallbackApi implements RemoteDeskApi {
@@ -58,6 +60,17 @@ class BrowserFallbackApi implements RemoteDeskApi {
     return [];
   }
   sendInput(): void {}
+  async enableClipboard(): Promise<void> {}
+  async applyClipboard(): Promise<void> {}
+  readonly files: FilesApi = {
+    run: async () => NO_FILES,
+    openReader: async () => NO_FILES,
+    read: async () => NO_FILES,
+    openWriter: async () => NO_FILES,
+    write: async () => NO_FILES,
+    close: async () => undefined,
+    pathOf: () => '',
+  };
   async endSession(): Promise<void> {}
   async sendSignal(): Promise<void> {}
   onSession(): Unsubscribe {
