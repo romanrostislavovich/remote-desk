@@ -3,6 +3,7 @@
 
 use std::ffi::c_void;
 use std::mem::size_of;
+use std::path::PathBuf;
 
 use windows::Win32::Foundation::{GENERIC_ALL, HANDLE};
 use windows::Win32::System::Diagnostics::ToolHelp::{
@@ -13,7 +14,10 @@ use windows::Win32::System::StationsAndDesktops::{
     CloseDesktop, DESKTOP_ACCESS_FLAGS, DESKTOP_CONTROL_FLAGS, GetUserObjectInformationW, HDESK,
     OpenInputDesktop, SetThreadDesktop, UOI_NAME,
 };
+use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
 use windows::Win32::System::Threading::GetCurrentProcessId;
+
+use crate::service::{process_image, same_path};
 
 /// Keeps the calling thread on the desktop that gets the input. A thread with windows or hooks
 /// cannot change its desktop: the helper's threads have none.
@@ -59,9 +63,12 @@ impl DesktopFollower {
     }
 }
 
-/// Whether a UAC prompt is open: `consent.exe` draws it. The lock screen and the Ctrl+Alt+Del
-/// screen are secure desktops too, but they are the student's own (ADR-0002).
+/// Whether a UAC prompt is open: `consent.exe` of Windows draws it. The lock screen and the
+/// Ctrl+Alt+Del screen are secure desktops too, but they are the student's own (ADR-0002).
 pub fn uac_prompt_open() -> bool {
+    let Some(consent) = system_directory().map(|dir| dir.join("consent.exe")) else {
+        return false;
+    };
     let session = session_of(
         // SAFETY: plain query.
         unsafe { GetCurrentProcessId() },
@@ -80,9 +87,11 @@ pub fn uac_prompt_open() -> bool {
         while next.is_ok() {
             let length = entry.szExeFile.iter().position(|&c| c == 0).unwrap_or(260);
             let name = String::from_utf16_lossy(&entry.szExeFile[..length]);
+            // Any program may have this name; only the one in System32 is Windows'.
             if name.eq_ignore_ascii_case("consent.exe")
                 && session.is_some()
                 && session_of(entry.th32ProcessID) == session
+                && process_image(entry.th32ProcessID).is_some_and(|path| same_path(&path, &consent))
             {
                 return true;
             }
@@ -90,6 +99,14 @@ pub fn uac_prompt_open() -> bool {
         }
         false
     }
+}
+
+fn system_directory() -> Option<PathBuf> {
+    let mut buffer = [0u16; 260];
+    // SAFETY: the buffer and its length match.
+    let length = unsafe { GetSystemDirectoryW(Some(&mut buffer)) } as usize;
+    (length > 0 && length < buffer.len())
+        .then(|| PathBuf::from(String::from_utf16_lossy(&buffer[..length])))
 }
 
 fn session_of(process: u32) -> Option<u32> {

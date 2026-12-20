@@ -119,7 +119,7 @@ pub fn same_path(a: &Path, b: &Path) -> bool {
     a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
 }
 
-fn process_image(id: u32) -> Option<PathBuf> {
+pub fn process_image(id: u32) -> Option<PathBuf> {
     // SAFETY: the handle is closed by `Owned`.
     let process = Owned(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, id) }.ok()?);
     let mut path = vec![0u16; 32_768];
