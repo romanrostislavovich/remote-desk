@@ -74,7 +74,9 @@ try {
   const deviceId = await until('the device id', () =>
     s.eval(`document.body.innerText.match(/\\d{3} \\d{3} \\d{3}/)?.[0]`),
   );
+  await t.hasText('Device ID');
   await t.click('Teacher');
+  await t.hasText('Enter your name');
   await t.fill('serverUrl', `ws://127.0.0.1:${PORT}`);
   await t.fill('displayName', 'Anna');
   await t.fill('teacherKey', TEACHER_KEY);
