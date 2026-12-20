@@ -6,13 +6,15 @@ import type {
   ServerMessage,
   SessionEndReason,
 } from '@remote-desk/protocol';
-import type { Consent, Grant, SessionEvent } from '../shared/api';
+import type { Consent, Grant, OtpResult, SessionEvent } from '../shared/api';
 
 export const CONSENT_TIMEOUT_MS = 60_000;
+/** Long enough to ask the student again after a typo. */
+export const OTP_TIMEOUT_MS = 120_000;
 
 /** Frame, banner and hotkey that tell the student a session is active. */
 export interface Indicators {
-  /** Called when a request comes in, so that `show` is instant later. */
+  /** Called when the student is asked, so that `show` is instant later. */
   prepare(teacherName: string): void;
   /** Resolves when everything is visible; rejects if the student would not be informed. */
   show(mode: ControlMode, screenId: string): Promise<void>;
@@ -34,6 +36,10 @@ export interface SessionManagerOptions {
   releaseInput: () => void;
   /** Files and clipboard may not be shared any more. */
   sharingEnded: () => void;
+  /** The password of this computer; `check` replaces it after too many wrong attempts. */
+  otp: { check(input: string): OtpResult; renew(): void };
+  /** For tests of the relay: do not try a direct connection. */
+  relayOnly: boolean;
   /** All connected monitors. */
   listScreens: () => ScreenInfo[];
 }
@@ -43,7 +49,9 @@ type Session =
   | {
       role: 'student';
       id: string;
-      phase: 'pending' | 'accepting' | 'active';
+      teacherName: string;
+      /** `otp`: the teacher has not proved yet that they know the password. */
+      phase: 'otp' | 'pending' | 'accepting' | 'active';
       /** The most the student has agreed to. */
       access: ControlMode;
       /** What the teacher has switched to; never more than `access`. */
@@ -55,12 +63,13 @@ type Session =
 
 /**
  * Owns the session state in the main process. The renderer runs WebRTC, but whether the screen
- * may be captured and input applied is decided here: only after consent and with the indicators
- * on screen.
+ * may be captured and input applied is decided here: only after the one-time password, consent and
+ * with the indicators on screen.
  */
 export class SessionManager {
   private session: Session | null = null;
-  private consentTimer: NodeJS.Timeout | undefined;
+  /** For the password, then for the consent. */
+  private answerTimer: NodeJS.Timeout | undefined;
 
   constructor(private readonly options: SessionManagerOptions) {}
 
@@ -110,6 +119,24 @@ export class SessionManager {
     }
   }
 
+  /** Student: the password from the teacher. The student is asked only after the right one. */
+  checkOtp(input: string): OtpResult | null {
+    const session = this.session;
+    if (session?.role !== 'student' || session.phase !== 'otp') return null;
+    const result = this.options.otp.check(input);
+    if (!result.ok) {
+      if (result.attemptsLeft === 0) this.end('too-many-attempts');
+      return result;
+    }
+    session.phase = 'pending';
+    clearTimeout(this.answerTimer);
+    this.answerTimer = setTimeout(() => this.end('consent-timeout'), CONSENT_TIMEOUT_MS);
+    this.options.indicators.prepare(session.teacherName);
+    this.options.setAttention(true);
+    this.options.emit({ type: 'consent', screens: this.options.listScreens() });
+    return result;
+  }
+
   /** Student: accept the pending request, or decline it with null. */
   async respond(consent: Consent | null): Promise<Grant | null> {
     const session = this.session;
@@ -123,7 +150,7 @@ export class SessionManager {
     session.mode = session.access;
     session.allowedScreens = new Set(screenIds);
     session.phase = 'accepting';
-    clearTimeout(this.consentTimer);
+    clearTimeout(this.answerTimer);
     this.options.setAttention(false);
     const first = defaultScreen(this.visibleScreens);
     if (!first) {
@@ -159,7 +186,7 @@ export class SessionManager {
   /** A monitor was connected, removed or changed. */
   displaysChanged(): void {
     const session = this.session;
-    if (session?.role !== 'student') return;
+    if (session?.role !== 'student' || session.phase === 'otp') return;
     if (session.phase !== 'pending') {
       const screens = this.visibleScreens;
       if (!screens.some(({ id }) => id === session.activeScreen)) {
@@ -235,6 +262,7 @@ export class SessionManager {
         }
         break;
       case 'hello.ok':
+      case 'device.status.result':
         break;
     }
   }
@@ -244,16 +272,15 @@ export class SessionManager {
     this.session = {
       role: 'student',
       id: sessionId,
-      phase: 'pending',
+      teacherName,
+      phase: 'otp',
       access: 'view-only',
       mode: 'view-only',
       allowedScreens: new Set(),
       activeScreen: null,
     };
-    this.consentTimer = setTimeout(() => this.end('consent-timeout'), CONSENT_TIMEOUT_MS);
-    this.options.indicators.prepare(teacherName);
-    this.options.setAttention(true);
-    this.options.emit({ type: 'incoming', teacherName, screens: this.options.listScreens() });
+    this.answerTimer = setTimeout(() => this.end('otp-timeout'), OTP_TIMEOUT_MS);
+    this.options.emit({ type: 'incoming', teacherName });
   }
 
   private activateScreen(screenId: string): void {
@@ -278,13 +305,17 @@ export class SessionManager {
       this.options.send({ type: 'session.end', sessionId, reason: 'teacher-ended' });
       return;
     }
-    this.options.emit({ type: 'ready', sessionId, iceServers });
+    const { relayOnly } = this.options;
+    this.options.emit({ type: 'ready', sessionId, iceServers, relayOnly });
   }
 
   private finish(reason: SessionEndReason): void {
-    const role = this.session?.role;
+    const session = this.session;
+    const role = session?.role;
     this.session = null;
-    clearTimeout(this.consentTimer);
+    // Used: the next session needs a new one.
+    if (session?.role === 'student' && session.phase !== 'otp') this.options.otp.renew();
+    clearTimeout(this.answerTimer);
     this.options.sharingEnded();
     if (role === 'student') {
       this.options.releaseInput();

@@ -1,13 +1,17 @@
+import type { IncomingMessage } from 'node:http';
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import { WebSocketServer } from 'ws';
 import { PROTOCOL_VERSION, type HealthResponse } from '@remote-desk/protocol';
 import { DeviceRegistry } from './device-registry.js';
+import type { TurnConfig } from './ice-servers.js';
 import { SignalingHub } from './signaling-hub.js';
 import { APP_VERSION } from './version.js';
 
 export interface AppConfig {
   teacherKey: string;
   dbPath: string;
+  trustProxy?: boolean;
+  turn?: TurnConfig | null;
 }
 
 const MAX_MESSAGE_BYTES = 256 * 1024;
@@ -22,14 +26,19 @@ export function buildApp(config: AppConfig, options: FastifyServerOptions = {}):
   }));
 
   const registry = new DeviceRegistry(config.dbPath);
-  const hub = new SignalingHub({ registry, teacherKey: config.teacherKey, log: app.log });
+  const hub = new SignalingHub({
+    registry,
+    teacherKey: config.teacherKey,
+    turn: config.turn ?? null,
+    log: app.log,
+  });
   const wss = new WebSocketServer({
     server: app.server,
     path: '/ws',
     maxPayload: MAX_MESSAGE_BYTES,
   });
   wss.on('connection', (socket, request) =>
-    hub.accept(socket, request.socket.remoteAddress ?? 'unknown'),
+    hub.accept(socket, clientAddress(request, config.trustProxy ?? false)),
   );
   // ws re-emits HTTP server errors (e.g. a busy port); `listen` already reports them.
   wss.on('error', () => undefined);
@@ -42,4 +51,10 @@ export function buildApp(config: AppConfig, options: FastifyServerOptions = {}):
   app.addHook('onClose', async () => registry.close());
 
   return app;
+}
+
+/** The last address in the header is the one our own proxy has seen; the others can be made up. */
+function clientAddress(request: IncomingMessage, trustProxy: boolean): string {
+  const forwarded = trustProxy ? String(request.headers['x-forwarded-for'] ?? '') : '';
+  return forwarded.split(',').at(-1)?.trim() || (request.socket.remoteAddress ?? 'unknown');
 }

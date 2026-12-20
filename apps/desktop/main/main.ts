@@ -18,19 +18,24 @@ import {
   ControlModeSchema,
   DeviceIdSchema,
   InputEventSchema,
+  OtpSchema,
   RtcMessageSchema,
   ScreenIdSchema,
   SessionEndReasonSchema,
 } from '@remote-desk/protocol';
 import { IPC, type AppInfo, type SessionEvent } from '../shared/api';
+import { AddressBook } from './address-book';
 import { ClipboardSync } from './clipboard-sync';
 import { ConnectionManager } from './connection-manager';
+import { DeviceStatusWatcher } from './device-status-watcher';
 import { FileService } from './files/file-service';
 import { FileSystem, type Place } from './files/file-system';
 import { InputController } from './input-controller';
 import { getDisplays, getNativeInput } from './native';
+import { OneTimePassword } from './one-time-password';
 import { getCapabilities, requestPermission } from './permissions';
 import { parseDevUrl, parseProfile } from './profile';
+import { registerAddressBookIpc } from './register-address-book-ipc';
 import { registerSharingIpc } from './register-sharing-ipc';
 import { setupPermissions } from './screen-capture';
 import { captureThumbnails, getScreenRect, listScreens } from './screens';
@@ -71,6 +76,8 @@ const ConsentSchema = z.object({
 
 const appInfo: AppInfo = { version: app.getVersion(), platform: platform(), profile };
 const settings = new SettingsStore(app.getPath('userData'));
+/** To test TURN: the connection is made through the relay or not at all. */
+const relayOnly = process.argv.includes('--force-relay');
 let mainWindow: BrowserWindow | null = null;
 
 function platform(): AppInfo['platform'] {
@@ -131,6 +138,7 @@ function start(): void {
     load: loadView,
     onStop: () => sessions.stop(),
   });
+  const otp = new OneTimePassword((value) => sendToMainWindow(IPC.otpChanged, value));
   const sessions: SessionManager = new SessionManager({
     send: (message) => connection.send(message),
     emit: (event) => sendToMainWindow(IPC.sessionEvent, event),
@@ -139,6 +147,8 @@ function start(): void {
     canControl: () => getCapabilities().control,
     releaseInput: () => input.reset(),
     sharingEnded: () => void files.closeAll(),
+    otp,
+    relayOnly,
     listScreens,
   });
   const files: FileService = new FileService({
@@ -165,12 +175,26 @@ function start(): void {
     (text) =>
       sendToMainWindow(IPC.sessionEvent, { type: 'clipboard', text } satisfies SessionEvent),
   );
+  const contacts = new AddressBook(app.getPath('userData'));
+  const deviceStatus = new DeviceStatusWatcher({
+    deviceIds: async () => (await contacts.list()).map(({ deviceId }) => deviceId),
+    send: (message) => connection.send(message),
+    onChange: (online) => sendToMainWindow(IPC.contactsOnline, online),
+  });
   const connection: ConnectionManager = new ConnectionManager({
     settings,
     secrets: new SecretStore(app.getPath('userData'), safeStorage),
     app: appInfo,
-    onState: (state) => sendToMainWindow(IPC.connectionChanged, state),
-    onMessage: (message) => sessions.handle(message),
+    onState: (state) => {
+      sendToMainWindow(IPC.connectionChanged, state);
+      const isTeacher = state.deviceId === null;
+      if (state.status === 'online' && isTeacher) deviceStatus.start();
+      else deviceStatus.stop();
+    },
+    onMessage: (message) => {
+      if (message.type === 'device.status.result') deviceStatus.onResult(message.online);
+      else sessions.handle(message);
+    },
     onLost: () => sessions.connectionLost(),
   });
 
@@ -186,7 +210,16 @@ function start(): void {
   screen.on('display-added', displaysChanged);
   screen.on('display-removed', displaysChanged);
   screen.on('display-metrics-changed', displaysChanged);
-  registerIpc(connection, sessions, indicators, input, files, clipboardSync);
+  const handle = registerIpc(connection, sessions, indicators, input, files, clipboardSync);
+  handle(IPC.getOtp, () => otp.value);
+  handle(IPC.renewOtp, () => otp.renew());
+  handle(IPC.checkOtp, (input) => sessions.checkOtp(OtpSchema.parse(input)));
+  registerAddressBookIpc(
+    handle,
+    contacts,
+    () => mainWindow,
+    () => void deviceStatus.refresh(),
+  );
 
   const openMainWindow = (): void => {
     const window = createWindow();
@@ -213,6 +246,7 @@ function start(): void {
   void connection.restart();
 }
 
+/** Returns a function that adds more channels for the main window. */
 function registerIpc(
   connection: ConnectionManager,
   sessions: SessionManager,
@@ -220,7 +254,7 @@ function registerIpc(
   input: InputController,
   files: FileService,
   clipboardSync: ClipboardSync,
-): void {
+): (channel: string, handler: (payload: unknown) => unknown) => void {
   const isMain = (event: IpcMainInvokeEvent | IpcMainEvent): boolean =>
     mainWindow !== null && event.sender === mainWindow.webContents;
   const isBanner = (event: IpcMainInvokeEvent): boolean => indicators.ownsBanner(event.sender);
@@ -281,12 +315,15 @@ function registerIpc(
     const parsed = InputEventSchema.safeParse(payload);
     if (parsed.success) input.handle(parsed.data);
   });
-  registerSharingIpc((channel, handler) => handle(channel, isMain, handler), files, clipboardSync);
+  const handleMain = (channel: string, handler: (payload: unknown) => unknown): void =>
+    handle(channel, isMain, handler);
+  registerSharingIpc(handleMain, files, clipboardSync);
   handle(IPC.endSession, isMain, (reason) => sessions.end(SessionEndReasonSchema.parse(reason)));
   handle(IPC.sendSignal, isMain, (message) => sessions.signal(RtcMessageSchema.parse(message)));
 
   handle(IPC.getBannerInfo, isBanner, () => indicators.bannerInfo);
   handle(IPC.stopFromBanner, isBanner, () => sessions.stop());
+  return handleMain;
 }
 
 function createWindow(): BrowserWindow {

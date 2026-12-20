@@ -7,6 +7,7 @@ import { ConnectionSettings } from '../connection/connection-settings';
 import { ConnectionService } from '../core/connection.service';
 import { DesktopApi } from '../core/desktop-api';
 import { formatDeviceId } from '../core/device-id';
+import { OtpService } from '../core/otp.service';
 import { FileActivityList } from './file-activity-list';
 import { MacPermissions } from './mac-permissions';
 import { StudentSession } from './student-session.service';
@@ -37,6 +38,11 @@ export class StudentHome {
   protected readonly deviceId = computed(() => {
     const { status, deviceId } = this.connection.state();
     return status === 'online' && deviceId ? formatDeviceId(deviceId) : null;
+  });
+  protected readonly password = inject(OtpService);
+  protected readonly otp = computed(() => {
+    const otp = this.password.otp();
+    return this.deviceId() && otp ? `${otp.slice(0, 3)} ${otp.slice(3)}` : null;
   });
   /** With one monitor there is nothing to choose. */
   protected readonly selectedScreens = computed(() => {

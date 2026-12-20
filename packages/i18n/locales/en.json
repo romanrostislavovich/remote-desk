@@ -8,7 +8,7 @@
     "student": "Student",
     "teacher": "Teacher",
     "studentHint": "Share your screen with your teacher and let them help you.",
-    "teacherHint": "Connect to a student's computer by its device ID."
+    "teacherHint": "Connect to a student's computer with its ID and one-time password."
   },
   "settings": {
     "language": "Language"
@@ -16,7 +16,7 @@
   "student": {
     "title": "Your device",
     "deviceId": "Device ID",
-    "shareHint": "Tell this ID to your teacher. Nobody can see your screen until you allow it.",
+    "shareHint": "Tell the teacher the ID and the password. The password works once, and nobody sees your screen until you allow it.",
     "incomingTitle": "{{name}} wants to connect to your computer",
     "incomingText": "The teacher will see everything on the screen you share. You can stop at any moment.",
     "decline": "Decline",
@@ -35,7 +35,10 @@
     "controlFiles": "open, copy, change and delete any files on this computer;",
     "controlClipboard": "share the clipboard: text you copy goes to the teacher.",
     "filesOpen": "The teacher has access to your files. What they copy, rename or delete in the file manager is listed below.",
-    "clipboard": "Share the clipboard with the teacher"
+    "clipboard": "Share the clipboard with the teacher",
+    "otp": "One-time password",
+    "otpRenew": "New password",
+    "connecting": "{{name}} is connecting: waiting for the password."
   },
   "teacher": {
     "title": "Connect to a student",
@@ -44,7 +47,11 @@
     "connect": "Connect",
     "cancel": "Cancel",
     "connecting": "Connecting…",
-    "waitingConsent": "Waiting for the student to allow the session…"
+    "waitingConsent": "Waiting for the student to allow the session…",
+    "otp": "One-time password",
+    "otpHint": "The student sees it under the ID",
+    "otpInvalid": "6 letters and digits",
+    "otpWrong": "Wrong password. Attempts left: {{count}}"
   },
   "status": {
     "native": "Native module",
@@ -90,7 +97,9 @@
     "consent-timeout": "There was no answer to the request.",
     "connection-failed": "Could not establish a direct connection between the computers.",
     "capture-failed": "Could not start screen sharing.",
-    "screen-removed": "The shared monitor was disconnected."
+    "screen-removed": "The shared monitor was disconnected.",
+    "otp-timeout": "The password was not entered in time.",
+    "too-many-attempts": "The wrong password was entered three times. The student has a new one now."
   },
   "viewer": {
     "video": "Student's screen",
@@ -191,5 +200,24 @@
       "damaged": "Damaged on the way.",
       "unknown": "Something went wrong."
     }
+  },
+  "contacts": {
+    "title": "Students",
+    "add": "Add a student",
+    "edit": "Student",
+    "change": "Edit",
+    "delete": "Delete",
+    "import": "Import",
+    "export": "Export",
+    "imported": "Students added: {{count}}",
+    "importFailed": "This file is not an address book.",
+    "search": "Search by name, ID or note",
+    "name": "Name",
+    "note": "Note",
+    "online": "online",
+    "offline": "offline",
+    "lastConnected": "last session {{date}}",
+    "notFound": "Nobody found.",
+    "empty": "Students appear here after the first session."
   }
 }

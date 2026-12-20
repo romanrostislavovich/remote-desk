@@ -1,0 +1,77 @@
+<mat-card appearance="outlined" class="card" *transloco="let t">
+  <mat-card-header>
+    <mat-card-title>{{ t('contacts.title') }}</mat-card-title>
+  </mat-card-header>
+  <mat-card-content>
+    <div class="actions">
+      <button mat-button type="button" (click)="edit(null)">{{ t('contacts.add') }}</button>
+      <button mat-button type="button" (click)="import()">{{ t('contacts.import') }}</button>
+      @if (contacts.list().length) {
+        <button mat-button type="button" (click)="contacts.export()">
+          {{ t('contacts.export') }}
+        </button>
+      }
+    </div>
+    @if (importResult(); as result) {
+      <p role="status">
+        {{
+          result.ok ? t('contacts.imported', { count: result.added }) : t('contacts.importFailed')
+        }}
+      </p>
+    }
+
+    @if (contacts.list().length) {
+      <mat-form-field appearance="outline" class="search" subscriptSizing="dynamic">
+        <mat-label>{{ t('contacts.search') }}</mat-label>
+        <input
+          #query
+          matInput
+          type="search"
+          name="contactSearch"
+          autocomplete="off"
+          [value]="search()"
+          (input)="search.set(query.value)"
+        />
+      </mat-form-field>
+      <ul class="list">
+        @for (contact of found(); track contact.deviceId) {
+          @let isOnline = contacts.online().has(contact.deviceId);
+          <li class="contact">
+            <button
+              type="button"
+              class="main"
+              [disabled]="disabled()"
+              [title]="contact.note"
+              (click)="chosen.emit(contact)"
+            >
+              <span class="dot" [class.online]="isOnline" aria-hidden="true"></span>
+              <span class="name">{{ contact.name || formatId(contact.deviceId) }}</span>
+              <span class="details">
+                {{ t(isOnline ? 'contacts.online' : 'contacts.offline') }} ·
+                {{ formatId(contact.deviceId) }}
+                @if (contact.lastConnected; as time) {
+                  · {{ t('contacts.lastConnected', { date: date(time) }) }}
+                }
+              </span>
+              @if (contact.note) {
+                <span class="details note">{{ contact.note }}</span>
+              }
+            </button>
+            <button
+              mat-button
+              type="button"
+              [attr.aria-label]="t('contacts.edit') + ': ' + (contact.name || contact.deviceId)"
+              (click)="edit(contact)"
+            >
+              {{ t('contacts.change') }}
+            </button>
+          </li>
+        } @empty {
+          <li class="details">{{ t('contacts.notFound') }}</li>
+        }
+      </ul>
+    } @else {
+      <p class="details">{{ t('contacts.empty') }}</p>
+    }
+  </mat-card-content>
+</mat-card>

@@ -14,6 +14,7 @@ import type {
   TransferItem,
   TransferTotal,
 } from '@remote-desk/protocol';
+import type { Contact, ContactEdit } from './contacts';
 import type { Settings, SettingsPatch } from './settings';
 
 export interface AppInfo {
@@ -123,11 +124,34 @@ export interface FilesApi {
   pathOf(file: File): string;
 }
 
+/** `attemptsLeft` is 0 when the password has been replaced and the session has ended. */
+export type OtpResult = { ok: true } | { ok: false; attemptsLeft: number };
+
+export type ImportResult = { ok: true; added: number; contacts: Contact[] } | { ok: false };
+
+/** Students of the teacher. Every change resolves to the new list. */
+export interface ContactsApi {
+  list(): Promise<Contact[]>;
+  save(contact: ContactEdit): Promise<Contact[]>;
+  remove(deviceId: string): Promise<Contact[]>;
+  /** A session has started: adds the student or updates the date. */
+  connected(deviceId: string, studentName: string): Promise<Contact[]>;
+  /** Asks for a file; false if the teacher has cancelled. */
+  export(): Promise<boolean>;
+  /** Asks for a file; null if the teacher has cancelled. */
+  import(): Promise<ImportResult | null>;
+  /** Ids of the students that are online, whenever the server reports them. */
+  onOnline(listener: (deviceIds: string[]) => void): Unsubscribe;
+}
+
 /** What the main process tells the renderer about the current session. */
 export type SessionEvent =
-  | { type: 'incoming'; teacherName: string; screens: ScreenInfo[] }
+  /** Somebody connects to this computer and has to prove that they know the password. */
+  | { type: 'incoming'; teacherName: string }
+  /** They do: now the student decides. */
+  | { type: 'consent'; screens: ScreenInfo[] }
   | ({ type: 'screens' } & ScreensState)
-  | { type: 'ready'; sessionId: string; iceServers: IceServer[] }
+  | { type: 'ready'; sessionId: string; iceServers: IceServer[]; relayOnly: boolean }
   | { type: 'signal'; message: RtcMessage }
   | { type: 'clipboard'; text: string }
   | { type: 'file-activity'; activity: FileActivity }
@@ -156,6 +180,15 @@ export interface RemoteDeskApi {
   setTeacherKey(key: string): Promise<void>;
   getConnection(): Promise<ConnectionState>;
   onConnection(listener: (state: ConnectionState) => void): Unsubscribe;
+
+  /** Student: the password to tell the teacher. */
+  getOtp(): Promise<string>;
+  renewOtp(): Promise<void>;
+  onOtp(listener: (otp: string) => void): Unsubscribe;
+  /** Student: the password that came from the teacher; null if none is expected. */
+  checkOtp(otp: string): Promise<OtpResult | null>;
+
+  contacts: ContactsApi;
 
   /** Teacher: ask a student device for a session. */
   requestSession(deviceId: string): Promise<void>;
@@ -197,6 +230,17 @@ export const IPC = {
   setTeacherKey: 'connection:set-teacher-key',
   getConnection: 'connection:get',
   connectionChanged: 'connection:changed',
+  getOtp: 'otp:get',
+  renewOtp: 'otp:renew',
+  otpChanged: 'otp:changed',
+  checkOtp: 'otp:check',
+  contactsList: 'contacts:list',
+  contactsSave: 'contacts:save',
+  contactsRemove: 'contacts:remove',
+  contactsConnected: 'contacts:connected',
+  contactsExport: 'contacts:export',
+  contactsImport: 'contacts:import',
+  contactsOnline: 'contacts:online',
   requestSession: 'session:request',
   respondToSession: 'session:respond',
   setControlMode: 'session:set-mode',

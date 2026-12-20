@@ -19,3 +19,12 @@
   border-radius: var(--mat-sys-corner-medium);
   background: var(--mat-sys-surface-container-high);
 }
+
+.otp {
+  text-transform: uppercase;
+}
+
+.error {
+  margin: 8px 0 0;
+  color: var(--mat-sys-error);
+}

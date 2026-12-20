@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ClientMessage, ScreenInfo, ServerMessage } from '@remote-desk/protocol';
-import { CONSENT_TIMEOUT_MS, SessionManager } from '../main/session-manager';
+import { OneTimePassword } from '../main/one-time-password';
+import { CONSENT_TIMEOUT_MS, OTP_TIMEOUT_MS, SessionManager } from '../main/session-manager';
 import type { Consent, SessionEvent } from '../shared/api';
 
 const ID = '6f1c0f0e-7a53-4d0a-9d0e-0f6b1f2a3c4d';
@@ -36,6 +37,7 @@ function setup() {
   const releaseInput = vi.fn();
   const sharingEnded = vi.fn();
   const displays = { list: [LEFT, MAIN, RIGHT] };
+  const otp = new OneTimePassword(() => undefined);
   const manager = new SessionManager({
     send: (message) => {
       if (connection.online) sent.push(message);
@@ -47,10 +49,17 @@ function setup() {
     canControl: () => native.available,
     releaseInput,
     sharingEnded,
+    otp,
+    relayOnly: false,
     listScreens: () => displays.list,
   });
-  const incoming = (): void =>
+  const connecting = (): void =>
     manager.handle({ type: 'session.incoming', sessionId: ID, teacherName: 'Anna' });
+  /** The teacher has also entered the right password. */
+  const incoming = (): void => {
+    connecting();
+    expect(manager.checkOtp(otp.value)).toEqual({ ok: true });
+  };
   return {
     manager,
     sent,
@@ -62,6 +71,8 @@ function setup() {
     releaseInput,
     sharingEnded,
     displays,
+    otp,
+    connecting,
     incoming,
   };
 }
@@ -70,6 +81,66 @@ beforeEach(() => void vi.useFakeTimers());
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+});
+
+describe('one-time password', () => {
+  const wrong = '222222';
+
+  it('does not ask the student before the right password', async () => {
+    const { manager, events, setAttention, connecting, otp } = setup();
+    connecting();
+    expect(events).toEqual([{ type: 'incoming', teacherName: 'Anna' }]);
+    expect(await manager.respond(CONTROL)).toBeNull();
+    expect(manager.checkOtp(wrong)).toEqual({ ok: false, attemptsLeft: 2 });
+    expect(await manager.respond(CONTROL)).toBeNull();
+    expect(setAttention).not.toHaveBeenCalled();
+    expect(manager.captureAllowed).toBe(false);
+
+    expect(manager.checkOtp(otp.value)).toEqual({ ok: true });
+    expect(setAttention).toHaveBeenCalledWith(true);
+    expect(events.at(-1)).toMatchObject({ type: 'consent' });
+    expect(manager.checkOtp(otp.value)).toBeNull();
+    expect(await manager.respond(CONTROL)).not.toBeNull();
+  });
+
+  it('ends the session and changes the password after three wrong attempts', () => {
+    const { manager, sent, connecting, otp } = setup();
+    const first = otp.value;
+    connecting();
+    manager.checkOtp(wrong);
+    manager.checkOtp(wrong);
+    expect(manager.checkOtp(wrong)).toEqual({ ok: false, attemptsLeft: 0 });
+    expect(sent).toEqual([{ type: 'session.end', sessionId: ID, reason: 'too-many-attempts' }]);
+    expect(otp.value).not.toBe(first);
+    expect(manager.checkOtp(otp.value)).toBeNull();
+  });
+
+  it('does not give new attempts for connecting again', () => {
+    const { manager, connecting } = setup();
+    for (const attemptsLeft of [2, 1, 0]) {
+      connecting();
+      expect(manager.checkOtp(wrong)).toEqual({ ok: false, attemptsLeft });
+      manager.handle({ type: 'session.end', sessionId: ID, reason: 'teacher-ended' });
+    }
+  });
+
+  it('is replaced once it has been used, and stays if it has not', () => {
+    const { manager, connecting, incoming, otp } = setup();
+    const first = otp.value;
+    connecting();
+    manager.connectionLost();
+    expect(otp.value).toBe(first);
+    incoming();
+    manager.connectionLost();
+    expect(otp.value).not.toBe(first);
+  });
+
+  it('gives up when nobody enters it', () => {
+    const { events, connecting } = setup();
+    connecting();
+    vi.advanceTimersByTime(OTP_TIMEOUT_MS);
+    expect(events.at(-1)).toEqual({ type: 'ended', reason: 'otp-timeout' });
+  });
 });
 
 describe('student session', () => {
@@ -280,7 +351,7 @@ describe('monitors', () => {
   it('offers all monitors and starts with the main one', async () => {
     const { manager, events, incoming } = setup();
     incoming();
-    expect(events.at(-1)).toMatchObject({ type: 'incoming', screens: [LEFT, MAIN, RIGHT] });
+    expect(events.at(-1)).toMatchObject({ type: 'consent', screens: [LEFT, MAIN, RIGHT] });
     expect(manager.visibleScreens).toEqual([]);
     expect(manager.activeScreenId).toBeNull();
     expect(await manager.respond(consent())).toEqual({
@@ -375,7 +446,7 @@ describe('teacher session', () => {
     const { manager, sent, events } = setup();
     manager.request('123456789');
     manager.handle(ready);
-    expect(events).toEqual([{ type: 'ready', sessionId: ID, iceServers: [] }]);
+    expect(events).toEqual([{ type: 'ready', sessionId: ID, iceServers: [], relayOnly: false }]);
     manager.signal({ type: 'rtc.offer', sessionId: ID, sdp: 'x' });
     expect(sent.map((m) => m.type)).toEqual(['session.request', 'rtc.offer']);
     expect(manager.captureAllowed).toBe(false);

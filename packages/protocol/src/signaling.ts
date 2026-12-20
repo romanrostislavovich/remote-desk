@@ -11,6 +11,9 @@ import {
   SessionRequestSchema,
 } from './session.js';
 
+/** Size of the address book. */
+export const MAX_CONTACTS = 1000;
+
 const clientInfo = {
   protocolVersion: z.number().int().positive(),
   appVersion: z.string().min(1),
@@ -43,9 +46,21 @@ export const ErrorMessageSchema = z.object({
   message: z.string(),
 });
 
+/** Teacher: which of these devices are online? */
+export const DeviceStatusSchema = z.object({
+  type: z.literal('device.status'),
+  deviceIds: z.array(DeviceIdSchema).max(MAX_CONTACTS),
+});
+
+export const DeviceStatusResultSchema = z.object({
+  type: z.literal('device.status.result'),
+  online: z.array(DeviceIdSchema),
+});
+
 /** Messages a client may send to the server. Extended phase by phase. */
 export const ClientMessageSchema = z.union([
   HelloSchema,
+  DeviceStatusSchema,
   SessionRequestSchema,
   SessionEndSchema,
   RtcMessageSchema,
@@ -54,6 +69,7 @@ export const ClientMessageSchema = z.union([
 export const ServerMessageSchema = z.discriminatedUnion('type', [
   HelloOkSchema,
   ErrorMessageSchema,
+  DeviceStatusResultSchema,
   SessionIncomingSchema,
   SessionReadySchema,
   SessionEndSchema,

@@ -116,6 +116,16 @@ describe('signaling', () => {
     await startSession(t, s);
   });
 
+  it('tells only the teacher which devices are online', async () => {
+    const s = await student();
+    const t = await teacher();
+    const request = { type: 'device.status', deviceIds: ['123456789', '987654321'] };
+    t.send(request);
+    expect(await t.next()).toEqual({ type: 'device.status.result', online: ['123456789'] });
+    s.send(request);
+    expect(await s.next()).toMatchObject({ type: 'error', code: 'BAD_REQUEST' });
+  });
+
   it('ends the session when a side disconnects', async () => {
     const s = await student();
     const t = await teacher();

@@ -1,0 +1,81 @@
+.card {
+  max-width: 560px;
+  margin-top: 16px;
+}
+
+.actions {
+  margin: 4px -12px 8px;
+}
+
+.search {
+  width: 100%;
+}
+
+.list {
+  max-height: 360px;
+  margin: 8px 0 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.contact {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.main {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 10px minmax(0, 1fr);
+  align-items: center;
+  gap: 0 12px;
+  min-width: 0;
+  padding: 8px;
+  border: 0;
+  border-radius: var(--mat-sys-corner-small);
+  background: none;
+  color: inherit;
+  font: var(--mat-sys-body-medium);
+  text-align: start;
+  cursor: pointer;
+
+  &:hover:enabled,
+  &:focus-visible {
+    background: var(--mat-sys-surface-container-high);
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+
+  .details {
+    grid-column: 2;
+  }
+}
+
+.dot {
+  width: 10px;
+  height: 10px;
+  box-sizing: border-box;
+  border: 2px solid var(--mat-sys-outline);
+  border-radius: 50%;
+
+  &.online {
+    border-color: var(--mat-sys-primary);
+    background: var(--mat-sys-primary);
+  }
+}
+
+.name,
+.note {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.details {
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-small);
+}

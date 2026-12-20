@@ -13,7 +13,8 @@ import { FileServer } from '../files/file-server';
 import { StudentPeer } from '../rtc/peer';
 
 export interface StudentSessionState {
-  phase: 'idle' | 'incoming' | 'starting' | 'active';
+  /** `connecting`: the teacher has to enter the password first. */
+  phase: 'idle' | 'connecting' | 'incoming' | 'starting' | 'active';
   teacherName: string;
   /** All monitors while the student decides, then the ones they have allowed. */
   screens: ScreenInfo[];
@@ -105,7 +106,7 @@ export class StudentSession {
   }
 
   async decline(): Promise<void> {
-    await this.api.respondToSession(null);
+    await this.api.endSession('declined');
   }
 
   async disconnect(): Promise<void> {
@@ -119,6 +120,9 @@ export class StudentSession {
 
   private onControl(peer: StudentPeer, message: ControlMessage): void {
     switch (message.type) {
+      case 'auth.otp':
+        void this.checkOtp(peer, message.otp);
+        break;
       case 'control.mode':
         this.onMode(message.mode);
         break;
@@ -136,6 +140,14 @@ export class StudentSession {
         break;
       default:
         break; // only the student sends the others
+    }
+  }
+
+  private async checkOtp(peer: StudentPeer, otp: string): Promise<void> {
+    const result = await this.api.checkOtp(otp);
+    if (result?.ok) peer.send({ type: 'auth.pending-consent' });
+    else if (result?.attemptsLeft) {
+      peer.send({ type: 'auth.fail', attemptsLeft: result.attemptsLeft });
     }
   }
 
@@ -236,13 +248,12 @@ export class StudentSession {
 
   private onEvent(event: SessionEvent): void {
     if (event.type === 'incoming') {
-      this.current.set({
+      this.current.update(({ activity }) => ({
         ...IDLE,
-        phase: 'incoming',
+        phase: 'connecting',
         teacherName: event.teacherName,
-        screens: event.screens,
-        checkedScreens: event.screens.filter((s) => s.primary).map((s) => s.id),
-      });
+        activity,
+      }));
       return;
     }
     if (this.current().phase === 'idle') return; // a teacher session, not ours
@@ -251,6 +262,7 @@ export class StudentSession {
         const peer: StudentPeer = new StudentPeer({
           sessionId: event.sessionId,
           iceServers: event.iceServers,
+          relayOnly: event.relayOnly,
           send: (message) => void this.api.sendSignal(message),
           onFailed: () => void this.api.endSession('connection-failed'),
           onControl: (message) => this.onControl(peer, message),
@@ -260,6 +272,15 @@ export class StudentSession {
         this.peer = peer;
         break;
       }
+      case 'consent':
+        this.current.update(({ teacherName }) => ({
+          ...IDLE,
+          phase: 'incoming',
+          teacherName,
+          screens: event.screens,
+          checkedScreens: event.screens.filter((s) => s.primary).map((s) => s.id),
+        }));
+        break;
       case 'signal':
         this.peer?.handleSignal(event.message);
         break;

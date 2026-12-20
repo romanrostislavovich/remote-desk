@@ -121,6 +121,11 @@ export class Stand {
     return path;
   }
 
+  #onClose = [];
+  onClose(action) {
+    this.#onClose.push(action);
+  }
+
   #nextDebugPort = 9331;
 
   #run(command, args, options) {
@@ -132,7 +137,7 @@ export class Stand {
     return child;
   }
 
-  async startServer(port, teacherKey) {
+  async startServer(port, teacherKey, env = {}) {
     const child = this.#run(process.execPath, ['dist/main.js'], {
       cwd: serverDir,
       env: {
@@ -142,19 +147,21 @@ export class Stand {
         PORT: String(port),
         TEACHER_KEY: teacherKey,
         DB_PATH: join(this.#dir, 'server.sqlite'),
+        ...env,
       },
     });
     await until('the server', async () => (await fetch(`http://127.0.0.1:${port}/health`)).ok);
     return child;
   }
 
-  async startApp(name) {
+  async startApp(name, extraArgs = []) {
     const debugPort = this.#nextDebugPort++;
     const args = [
       // The fake input makes the control testable without the native addon; ignored if packaged.
       ...(packaged ? [] : ['.', '--fake-input']),
       `--user-data-dir=${join(this.#dir, name)}`,
       `--remote-debugging-port=${debugPort}`,
+      ...extraArgs,
     ];
     const child = this.#run(executable, args, { cwd: desktopDir });
     const isOverlay = (url) => url.includes('view=banner') || url.includes('session-frame');
@@ -183,6 +190,7 @@ export class Stand {
 
   async close() {
     for (const child of this.#children) child.kill();
+    for (const action of this.#onClose) action();
     await sleep(1500);
     rmSync(this.#dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
   }

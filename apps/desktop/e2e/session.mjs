@@ -9,11 +9,19 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { networkInterfaces } from 'node:os';
 import { join, relative } from 'node:path';
 import { sleep, Stand, until } from './harness.mjs';
+import { startTurnServer } from './turn-server.mjs';
 
 const PORT = 18080;
 const TEACHER_KEY = 'e2e-teacher-key-0123456789';
+const TURN_SECRET = 'e2e-turn-secret-0123456789';
+const TURN_PORT = 13478;
+/** Not the loopback: WebRTC does not use it. */
+const ADDRESS = Object.values(networkInterfaces())
+  .flat()
+  .find((i) => i.family === 'IPv4' && !i.internal)?.address;
 const expectControl = process.argv.includes('--expect-control');
 
 const stand = new Stand();
@@ -25,7 +33,13 @@ const capture = (page) =>
   );
 
 async function run() {
-  await stand.startServer(PORT, TEACHER_KEY);
+  assert.ok(ADDRESS, 'No network');
+  const turn = await startTurnServer({ address: ADDRESS, port: TURN_PORT, secret: TURN_SECRET });
+  stand.onClose(() => turn.close());
+  await stand.startServer(PORT, TEACHER_KEY, {
+    TURN_URLS: `turn:${ADDRESS}:${TURN_PORT}?transport=udp`,
+    TURN_SECRET,
+  });
   const student = await stand.startApp('student');
   const teacher = await stand.startApp('teacher');
   const s = student.page;
@@ -56,9 +70,14 @@ async function run() {
   await t.hasText('Connected to the server');
   step('the teacher is online, a wrong key is rejected');
 
-  const request = async () => {
-    await t.fill('deviceId', deviceId);
-    await t.click('Connect');
+  const password = () =>
+    until('the password', () =>
+      s.eval(`document.querySelector('.value.otp')?.textContent.match(/^\\w{3} \\w{3}$/)?.[0]`),
+    );
+  const request = async (page = t) => {
+    await page.fill('deviceId', deviceId);
+    await page.fill('otp', await password());
+    await page.click('Connect');
     await s.hasText('wants to connect to your computer');
   };
   const picture = () =>
@@ -72,6 +91,8 @@ async function run() {
     await until('the indicators to disappear', async () => (await student.overlays()) === 0);
     assert.equal(await capture(s), 'denied');
   };
+
+  await checkPassword({ student, s, t, deviceId, password, ended });
 
   assert.equal(await capture(s), 'denied');
   await request();
@@ -123,6 +144,62 @@ async function run() {
   await s.hasText('The connection was lost');
   await ended();
   step('a crash of the teacher app ends the session');
+
+  // The same teacher again, but now without a direct connection.
+  await sleep(1000);
+  const relayed = (await stand.startApp('teacher', ['--force-relay'])).page;
+  await relayed.hasText('Connected to the server');
+  // The student was added to the address book by the first session.
+  await relayed.hasText('online · ' + deviceId);
+  await relayed.eval(`document.querySelector('.contact .main').click()`);
+  assert.equal(await relayed.eval(`document.querySelector('[name=deviceId]').value`), deviceId);
+  step('the address book remembers the student and shows that they are online');
+
+  const before = turn.stats.relayedBytes;
+  await request(relayed);
+  await s.click('View only');
+  await until('the picture', () => relayed.eval(`document.querySelector('video')?.videoWidth`));
+  assert.ok(turn.stats.relayedBytes - before > 10_000, 'The session did not use the relay');
+  await relayed.click('Disconnect');
+  await ended();
+  step('a session through the TURN relay');
+}
+
+async function checkPassword({ student, s, t, deviceId, password, ended }) {
+  const first = await password();
+  await t.fill('deviceId', deviceId);
+  // Without the confusing 0, which the app itself would refuse.
+  await t.fill('otp', first === '222 222' ? '333333' : '222222');
+  await t.click('Connect');
+  await t.hasText('Attempts left: 2');
+  await s.hasText('Anna is connecting: waiting for the password');
+  assert.equal(await s.eval(`document.body.innerText.includes('wants to connect')`), false);
+  assert.equal(
+    await s.eval(`remoteDesk.respondToSession({ access: 'control', screenIds: [] })`),
+    null,
+  );
+  assert.equal(await student.overlays(), 0);
+
+  await t.fill('otp', first.toLowerCase());
+  await t.click('Connect');
+  await s.hasText('wants to connect to your computer');
+  await t.click('Cancel');
+  await ended();
+  assert.notEqual(await password(), first);
+  step('the student is asked only after the right password, which works once');
+
+  const second = await password();
+  await t.fill('otp', '222222');
+  await t.click('Connect');
+  for (const left of [2, 1]) {
+    await t.hasText(`Attempts left: ${left}`);
+    await t.fill('otp', '222222');
+    await t.click('Connect');
+  }
+  await t.hasText('entered three times');
+  assert.notEqual(await password(), second);
+  await ended();
+  step('three wrong passwords end the session and change the password');
 }
 
 async function checkMonitors({ student, s, t, request, picture, ended }) {
