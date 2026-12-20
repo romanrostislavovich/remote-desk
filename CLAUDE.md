@@ -29,6 +29,7 @@ pnpm dev                     # server (tsx watch :8080) + desktop (ng serve :420
 pnpm --filter @remote-desk/desktop dev:second   # second app instance (--profile=second)
 pnpm build | typecheck | test | lint | format:check | i18n:check
 pnpm --filter @remote-desk/desktop test:e2e      # two real app instances; after `pnpm build`
+node scripts/version.mjs 0.2.0                   # set the version everywhere; a tag v0.2.0 makes a draft release
 pnpm --filter @remote-desk/native build:native  # Rust addon; blocked locally by Smart App Control (see ADR-0003)
 docker compose -f infra/docker-compose.dev.yml up --build   # server + coturn
 bash infra/check-turn.sh                         # production coturn config; Linux, runs in CI
@@ -49,6 +50,8 @@ bash infra/check-turn.sh                         # production coturn config; Lin
 - The student's one-time password lives in `main/one-time-password.ts`; consent is requested only after it is right.
 - Elevation (ADR-0002): `main/elevation.ts` restarts the app through UAC and keeps only known parameters. Never pass
   others on: the new instance has administrator rights. `--fake-input` also fakes this; `--fake-elevated` looks elevated.
+- `e2e/update.mjs` installs, updates and removes the app in Program Files: only in CI, never on a developer's computer.
+- Updates: `main/updater.ts`, only after a click. Publishing a GitHub release offers it to every installed app.
 - `--force-relay` allows only TURN connections. The e2e has its own small TURN server (`e2e/turn-server.mjs`).
 - Smart App Control on the dev machine blocks unsigned binaries (cargo build scripts, .node): do not try to
   bypass it; use CI or ask the user.

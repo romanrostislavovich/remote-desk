@@ -18,6 +18,10 @@ const api: RemoteDeskApi = {
   restartElevated: () => ipcRenderer.invoke(IPC.restartElevated),
   showElevationRequest: (visible) => ipcRenderer.invoke(IPC.showElevationRequest, visible),
 
+  getUpdate: () => ipcRenderer.invoke(IPC.getUpdate),
+  onUpdate: (listener) => subscribe(IPC.updateChanged, listener),
+  installUpdate: () => ipcRenderer.invoke(IPC.installUpdate),
+
   setTeacherKey: (key) => ipcRenderer.invoke(IPC.setTeacherKey, key),
   getConnection: () => ipcRenderer.invoke(IPC.getConnection),
   onConnection: (listener) => subscribe(IPC.connectionChanged, listener),

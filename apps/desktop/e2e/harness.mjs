@@ -31,7 +31,7 @@ export async function until(what, check, timeout = 20_000) {
 }
 
 /** One window of an app instance. */
-class Page {
+export class Page {
   #socket;
   #id = 0;
   #pending = new Map();

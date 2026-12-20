@@ -4,12 +4,14 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The release is built and tested in the same way.
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -71,10 +73,22 @@ jobs:
         if: runner.os == 'Windows'
         timeout-minutes: 10
         run: pnpm --filter @remote-desk/desktop test:e2e --expect-control --app=release/win-unpacked/RemoteDesk.exe
+      - name: Installation and update
+        if: runner.os == 'Windows'
+        timeout-minutes: 10
+        working-directory: apps/desktop
+        shell: bash
+        run: |
+          pnpm package -c.extraMetadata.version=99.0.0 -c.directories.output=release-next
+          node e2e/update.mjs release release-next
       - uses: actions/upload-artifact@v4
         with:
           name: RemoteDesk-${{ runner.os }}
-          path: apps/desktop/release/*.zip
+          path: |
+            apps/desktop/release/*.exe
+            apps/desktop/release/*.exe.blockmap
+            apps/desktop/release/*.dmg
+            apps/desktop/release/latest*.yml
           if-no-files-found: error
           retention-days: 14
 

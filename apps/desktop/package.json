@@ -1,8 +1,9 @@
 {
   "name": "@remote-desk/desktop",
   "productName": "RemoteDesk",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
+  "author": "RemoteDesk contributors",
   "license": "MIT",
   "description": "RemoteDesk desktop app (student & teacher modes)",
   "main": "dist/electron/main.js",
@@ -40,6 +41,7 @@
     "@angular/compiler-cli": "^22.3.4",
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0",
+    "electron-updater": "^6.8.11",
     "esbuild": "^0.28.2",
     "wait-on": "^9.5.1"
   }

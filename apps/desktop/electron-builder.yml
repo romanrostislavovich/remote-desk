@@ -1,7 +1,5 @@
-# Test builds from CI: an unsigned zip to unpack and run. Installers, icons and updates: phase 7.
 appId: io.github.romanrostislavovich.remotedesk
 productName: RemoteDesk
-artifactName: RemoteDesk-${os}-${arch}.${ext}
 directories:
   output: release
 # main, preload and the renderer are bundled, so nothing from node_modules is needed.
@@ -13,11 +11,33 @@ files:
 asarUnpack:
   - dist/native/**
 npmRebuild: false
-publish: null
+# Where the app looks for updates. Files are uploaded by .github/workflows/release.yml.
+publish:
+  provider: github
+  owner: romanrostislavovich
+  repo: remote-desk
+# The app may run with administrator rights: do not let other programs run their code in it.
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  resetAdHocDarwinSignature: true
 win:
-  target: zip
+  target: nsis
+nsis:
+  artifactName: RemoteDesk-Setup-${version}.${ext}
+  # No questions, and always Program Files: there other programs cannot replace the files.
+  oneClick: true
+  perMachine: true
+  installerLanguages: [en_US, ru_RU, uk_UA]
+  # The device ID and the address book survive a reinstallation.
+  deleteAppDataOnUninstall: false
 mac:
-  target: zip
+  target: dmg
+  artifactName: RemoteDesk-${version}-${arch}.${ext}
+  category: public.app-category.education
   # Ad-hoc signature (ADR-0003): Apple Silicon does not run unsigned code at all.
   identity: '-'
   hardenedRuntime: false

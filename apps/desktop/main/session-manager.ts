@@ -73,6 +73,11 @@ export class SessionManager {
 
   constructor(private readonly options: SessionManagerOptions) {}
 
+  /** Also while the other side is only connecting. */
+  get busy(): boolean {
+    return this.session !== null;
+  }
+
   get captureAllowed(): boolean {
     return this.session?.role === 'student' && this.session.phase === 'active';
   }

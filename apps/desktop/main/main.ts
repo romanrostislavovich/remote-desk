@@ -23,10 +23,11 @@ import {
   ScreenIdSchema,
   SessionEndReasonSchema,
 } from '@remote-desk/protocol';
-import { IPC, type AppInfo, type SessionEvent } from '../shared/api';
+import { IPC, type AppInfo, type SessionEvent, type UpdateState } from '../shared/api';
 import { AddressBook } from './address-book';
 import { ClipboardSync } from './clipboard-sync';
 import { ConnectionManager } from './connection-manager';
+import { createUpdater } from './create-updater';
 import { DeviceStatusWatcher } from './device-status-watcher';
 import { ElevationManager, parseRestartedFrom, restartParameters, waitForExit } from './elevation';
 import { FileService } from './files/file-service';
@@ -249,6 +250,13 @@ function start(): void {
   handle(IPC.showElevationRequest, (visible) => {
     if (sessions.captureAllowed) setAttention(z.boolean().parse(visible));
   });
+  const updater = createUpdater({
+    isBusy: () => sessions.busy,
+    onChange: (state) => sendToMainWindow(IPC.updateChanged, state),
+  });
+  updater?.start();
+  handle(IPC.getUpdate, (): UpdateState => updater?.state ?? { status: 'none' });
+  handle(IPC.installUpdate, () => updater?.install());
   handle(IPC.getOtp, () => otp.value);
   handle(IPC.renewOtp, () => otp.renew());
   handle(IPC.checkOtp, (input) => sessions.checkOtp(OtpSchema.parse(input)));
@@ -280,7 +288,10 @@ function start(): void {
     if (!mainWindow) openMainWindow();
   });
   powerMonitor.on('resume', () => connection.reconnect());
-  app.on('will-quit', () => connection.stop());
+  app.on('will-quit', () => {
+    updater?.stop();
+    connection.stop();
+  });
   void connection.restart();
 }
 

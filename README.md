@@ -1,11 +1,22 @@
 # RemoteDesk
 
+Open-source remote control for one-to-one programming lessons: the teacher sees the student's screen and helps with the
+mouse, keyboard and files. Every session needs a one-time password and the student's consent.
+
+**[Download](https://github.com/romanrostislavovich/remote-desk/releases)** · Install:
+[English](docs/install/en.md) · [Русский](docs/install/ru.md) · [Українська](docs/install/uk.md) ·
+[Code signing policy](docs/code-signing-policy.md) · [Privacy policy](docs/privacy.md)
+
+> Never let in anyone you do not know: banks and "technical support" do not ask you to install this program.
+
+---
+
 Лёгкий open-source аналог TeamViewer / AnyDesk для **обучения программированию**: преподаватель
 подключается к компьютеру студента по ID + одноразовому паролю. Он видит экран (с переключением между мониторами),
 управляет мышью и клавиатурой, передаёт файлы и папки, синхронизирует буфер обмена.
 Звук и камера идут через сторонние платформы.
 
-> Статус: **фаза 6 — права администратора в Windows**, ждёт проверки в виртуальной машине; сервер в интернете ещё не развёрнут. Просмотр, управление, файлы и буфер обмена работают с согласия студента. Лицензия: MIT.
+> Статус: **фаза 7 — установщик, обновления и релизы**. Сервер в интернете ещё не развёрнут, подписи пока нет, ручные проверки впереди. Просмотр, управление, файлы и буфер обмена работают с согласия студента. Лицензия: MIT.
 
 ## Документация
 

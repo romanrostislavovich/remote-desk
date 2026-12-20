@@ -5,6 +5,7 @@
     <mat-toolbar class="toolbar">
       <img class="logo" src="favicon.svg" alt="" width="28" height="28" />
       <span class="brand">{{ t('app.name') }}</span>
+      <span class="version">{{ app.value()?.version }}</span>
       <span class="spacer"></span>
 
       <mat-button-toggle-group
@@ -30,6 +31,9 @@
         </mat-select>
       </mat-form-field>
     </mat-toolbar>
+    @if (!inSession()) {
+      <rd-update-notice />
+    }
 
     <main class="content">
       @if (mode() === 'teacher') {
