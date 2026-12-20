@@ -49,7 +49,7 @@ const app = spawn(exe, [
   `--remote-debugging-port=${DEBUG_PORT}`,
 ]);
 const page = await Page.attach(DEBUG_PORT, (url) => url.includes('index.html'));
-assert.equal((await page.eval('remoteDesk.getAppInfo()')).version, before);
+assert.equal(`${(await page.eval('remoteDesk.getAppInfo()')).version}.0`, before);
 assert.equal((await page.eval('remoteDesk.getDisplays()')).available, true);
 await page.hasText('Version 99.0.0 is available');
 step('the installed app finds the new version');

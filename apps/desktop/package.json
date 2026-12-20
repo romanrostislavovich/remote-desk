@@ -3,6 +3,7 @@
   "productName": "RemoteDesk",
   "version": "0.1.0",
   "private": true,
+  "author": "RemoteDesk contributors",
   "license": "MIT",
   "description": "RemoteDesk desktop app (student & teacher modes)",
   "main": "dist/electron/main.js",
