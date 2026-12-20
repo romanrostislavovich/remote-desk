@@ -68,6 +68,15 @@ export class SessionViewer {
   protected readonly transferring = computed(() =>
     this.transfers.jobs().some(({ status }) => status === 'counting' || status === 'running'),
   );
+  /** What the teacher should know about the administrator rights; a key of `viewer.notice`. */
+  protected readonly notice = computed(() => {
+    const { obstacle, elevation, elevationRequest } = this.session.state();
+    if (!this.controlling() || obstacle === 'secure-desktop') return null;
+    if (elevationRequest === 'asked') return 'asked';
+    if (elevationRequest === 'declined') return 'declined';
+    if (obstacle !== 'administrator-window') return null;
+    return elevation === 'available' ? 'administratorWindow' : 'noRights';
+  });
   protected readonly hasPicture = computed(() => this.videoWidth() > 0);
   /** One video pixel per physical pixel, whatever the display scaling is. */
   protected readonly cssWidth = computed(() =>

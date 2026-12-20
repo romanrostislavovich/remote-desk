@@ -38,7 +38,8 @@
     "clipboard": "Share the clipboard with the teacher",
     "otp": "One-time password",
     "otpRenew": "New password",
-    "connecting": "{{name}} is connecting: waiting for the password."
+    "connecting": "{{name}} is connecting: waiting for the password.",
+    "controlAdministrator": "with administrator rights: change Windows settings, install programs and change files of other users."
   },
   "teacher": {
     "title": "Connect to a student",
@@ -99,7 +100,8 @@
     "capture-failed": "Could not start screen sharing.",
     "screen-removed": "The shared monitor was disconnected.",
     "otp-timeout": "The password was not entered in time.",
-    "too-many-attempts": "The wrong password was entered three times. The student has a new one now."
+    "too-many-attempts": "The wrong password was entered three times. The student has a new one now.",
+    "restarting": "The student's app is restarting with administrator rights. Ask for the new password and connect again."
   },
   "viewer": {
     "video": "Student's screen",
@@ -117,7 +119,15 @@
     "files": "Files",
     "closeFiles": "Back to the screen",
     "clipboard": "Shared clipboard",
-    "clipboardOff": "Clipboard (off by the student)"
+    "clipboardOff": "Clipboard (off by the student)",
+    "askElevation": "Ask for administrator rights",
+    "secureDesktop": "The student sees a Windows prompt or the lock screen. It cannot be shown here: ask them to answer it themselves.",
+    "notice": {
+      "administratorWindow": "This window runs as administrator and does not accept your mouse and keyboard. Ask the student for administrator rights.",
+      "noRights": "This window runs as administrator and does not accept your mouse and keyboard. RemoteDesk cannot get these rights in the student's account, so the student has to do this step.",
+      "asked": "Waiting for the student to agree…",
+      "declined": "RemoteDesk was not restarted: the student refused or closed the Windows prompt."
+    }
   },
   "banner": {
     "viewing": "{{name}} sees your screen",
@@ -219,5 +229,14 @@
     "lastConnected": "last session {{date}}",
     "notFound": "Nobody found.",
     "empty": "Students appear here after the first session."
+  },
+  "elevation": {
+    "active": "RemoteDesk has administrator rights until you close it.",
+    "title": "Installing programs",
+    "asked": "{{name}} asks for administrator rights",
+    "text": "To help with an installer, the teacher needs RemoteDesk to run as administrator. They can then also change Windows settings. The rights stay until you close RemoteDesk.",
+    "steps": "Windows will ask for a confirmation: press “Yes”. RemoteDesk will restart, and you will need to tell the teacher the new password.",
+    "decline": "Not now",
+    "restart": "Restart as administrator"
   }
 }

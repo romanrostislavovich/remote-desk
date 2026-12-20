@@ -1,5 +1,6 @@
 import type {
   ControlMode,
+  Elevation,
   ErrorCode,
   FileConflict,
   FileErrorCode,
@@ -7,6 +8,7 @@ import type {
   FileOperation,
   IceServer,
   InputEvent,
+  Obstacle,
   RtcMessage,
   ScreenInfo,
   SessionEndReason,
@@ -44,6 +46,7 @@ export interface Capabilities {
   /** The teacher's input can be applied on this computer. */
   control: boolean;
   missingPermissions: SystemPermission[];
+  elevation: Elevation;
 }
 
 /** Connection to the signaling server. */
@@ -155,6 +158,8 @@ export type SessionEvent =
   | { type: 'signal'; message: RtcMessage }
   | { type: 'clipboard'; text: string }
   | { type: 'file-activity'; activity: FileActivity }
+  /** Something keeps the teacher's input away, or does not any more. */
+  | { type: 'obstacle'; obstacle: Obstacle | null }
   | { type: 'ended'; reason: SessionEndReason }
   | { type: 'request-failed'; code: ErrorCode | 'NOT_CONNECTED' };
 
@@ -176,6 +181,13 @@ export interface RemoteDeskApi {
 
   getCapabilities(): Promise<Capabilities>;
   requestPermission(permission: SystemPermission): Promise<void>;
+  /**
+   * Student: restart with administrator rights, after a Windows prompt. The app quits if it
+   * resolves to true; false means that the student has refused or that it is not possible.
+   */
+  restartElevated(): Promise<boolean>;
+  /** Student: the teacher asks for these rights; brings the window to the student's attention. */
+  showElevationRequest(visible: boolean): Promise<void>;
 
   setTeacherKey(key: string): Promise<void>;
   getConnection(): Promise<ConnectionState>;
@@ -227,6 +239,8 @@ export const IPC = {
   updateSettings: 'settings:update',
   getCapabilities: 'app:get-capabilities',
   requestPermission: 'app:request-permission',
+  restartElevated: 'app:restart-elevated',
+  showElevationRequest: 'app:show-elevation-request',
   setTeacherKey: 'connection:set-teacher-key',
   getConnection: 'connection:get',
   connectionChanged: 'connection:changed',

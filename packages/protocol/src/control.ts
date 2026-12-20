@@ -8,6 +8,12 @@ import {
   ScreensSelectSchema,
   ScreensThumbnailSchema,
 } from './screens.js';
+import {
+  ElevationDeclinedSchema,
+  ElevationRequestSchema,
+  ElevationSchema,
+  ObstacleMessageSchema,
+} from './system.js';
 
 /** Label of the reliable, ordered data channel that carries `ControlMessage`s. */
 export const CONTROL_CHANNEL = 'control';
@@ -26,6 +32,7 @@ export const AuthOkSchema = z.object({
   os: OsSchema,
   /** The most the student has agreed to; it is also the mode the session starts in. */
   access: ControlModeSchema,
+  elevation: ElevationSchema,
 });
 
 /** Teacher -> student: switch the mode. Has no effect beyond the access given by the student. */
@@ -47,6 +54,9 @@ export const ControlMessageSchema = z.discriminatedUnion('type', [
   ScreensThumbnailSchema,
   ClipboardSetSchema,
   ClipboardSyncSchema,
+  ObstacleMessageSchema,
+  ElevationRequestSchema,
+  ElevationDeclinedSchema,
 ]);
 
 export type AuthOk = z.infer<typeof AuthOkSchema>;

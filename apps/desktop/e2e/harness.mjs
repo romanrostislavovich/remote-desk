@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 const desktopDir = join(dirname(fileURLToPath(import.meta.url)), '..');
 const serverDir = join(desktopDir, '../server');
 /** A packaged app given with `--app=<path>`, or Electron with the local build. */
-const packaged = process.argv.find((a) => a.startsWith('--app='))?.slice('--app='.length);
+export const packaged = process.argv.find((a) => a.startsWith('--app='))?.slice('--app='.length);
 const executable = packaged ? resolve(packaged) : createRequire(import.meta.url)('electron');
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));

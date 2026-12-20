@@ -1,4 +1,4 @@
-import type { InputEvent } from '@remote-desk/protocol';
+import type { InputEvent, Obstacle } from '@remote-desk/protocol';
 import type { Rect } from './banner-position';
 import type { NativeInput } from './native';
 
@@ -12,6 +12,10 @@ export class InputController {
   private lastSequence = -1;
   private position = { x: 0, y: 0 };
   private failed = false;
+  private obstacle: Obstacle | null = null;
+  /** Released while Windows did not accept input, so they may still be down for it. */
+  private readonly unsureKeys = new Set<string>();
+  private readonly unsureButtons = new Set<number>();
 
   constructor(
     private readonly native: () => NativeInput | null,
@@ -19,9 +23,24 @@ export class InputController {
     private readonly screenRect: (id: string) => Rect | null,
   ) {}
 
+  /** Windows drops input for a UAC prompt, the lock screen and administrator windows. */
+  setObstacle(obstacle: Obstacle | null): void {
+    this.obstacle = obstacle;
+    const native = this.native();
+    if (obstacle || !native) return;
+    const keys = [...this.unsureKeys].filter((code) => !this.keys.has(code));
+    const buttons = [...this.unsureButtons].filter((b) => !this.buttons.has(b));
+    this.unsureKeys.clear();
+    this.unsureButtons.clear();
+    for (const code of keys) this.releaseKey(native, code);
+    for (const b of buttons) this.releaseButton(native, b);
+  }
+
   handle(event: InputEvent): void {
     const native = this.native();
     if (!native) return;
+    const releases = event.t === 'ku' || event.t === 'pu' || event.t === 'release-all';
+    if (this.obstacle === 'secure-desktop' && !releases) return;
     this.guard(() => {
       switch (event.t) {
         case 'pm':
@@ -37,7 +56,7 @@ export class InputController {
           break;
         case 'pu':
           if (!this.moveTo(event) || !this.buttons.delete(event.b)) return;
-          native.pointerButton(event.b, false, this.position.x, this.position.y);
+          this.releaseButton(native, event.b);
           break;
         case 'wh':
           native.wheel(event.dx, event.dy);
@@ -47,7 +66,7 @@ export class InputController {
           native.key(event.code, true);
           break;
         case 'ku':
-          if (this.keys.delete(event.code)) native.key(event.code, false);
+          if (this.keys.delete(event.code)) this.releaseKey(native, event.code);
           break;
         case 'release-all':
           this.releaseAll();
@@ -64,10 +83,19 @@ export class InputController {
     this.keys.clear();
     this.buttons.clear();
     if (!native) return;
-    for (const code of keys) this.guard(() => native.key(code, false));
-    for (const b of buttons) {
-      this.guard(() => native.pointerButton(b, false, this.position.x, this.position.y));
-    }
+    for (const code of keys) this.releaseKey(native, code);
+    for (const b of buttons) this.releaseButton(native, b);
+  }
+
+  private releaseKey(native: NativeInput, code: string): void {
+    const done = this.guard(() => native.key(code, false));
+    if (!done || this.obstacle) this.unsureKeys.add(code);
+  }
+
+  private releaseButton(native: NativeInput, button: number): void {
+    const { x, y } = this.position;
+    const done = this.guard(() => native.pointerButton(button, false, x, y));
+    if (!done || this.obstacle) this.unsureButtons.add(button);
   }
 
   /** Control is over: release everything and be ready for another session. */
@@ -90,12 +118,14 @@ export class InputController {
   }
 
   /** The OS may refuse input (UAC prompt, lock screen). That must not break the session. */
-  private guard(action: () => void): void {
+  private guard(action: () => void): boolean {
     try {
       action();
+      return true;
     } catch (err) {
       if (!this.failed) console.error('Input injection failed', err);
       this.failed = true;
+      return false;
     }
   }
 }

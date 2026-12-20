@@ -100,6 +100,42 @@ describe('InputController', () => {
   });
 });
 
+describe('InputController and the places where Windows accepts no input', () => {
+  it('does nothing on the secure desktop and releases the keys after it', () => {
+    const { calls, input } = setup();
+    input.handle({ t: 'kd', code: 'ControlLeft' });
+    input.handle({ t: 'kd', code: 'Enter' });
+    input.setObstacle('secure-desktop');
+    input.handle({ t: 'ku', code: 'Enter' });
+    calls.length = 0;
+    input.handle({ t: 'kd', code: 'KeyA' });
+    input.handle({ t: 'pd', s: '1', b: 0, x: 0, y: 0, n: 0 });
+    expect(calls).toEqual([]);
+    input.setObstacle(null);
+    expect(calls).toEqual([['key', 'Enter', false]]);
+    input.releaseAll();
+    expect(calls).toContainEqual(['key', 'ControlLeft', false]);
+  });
+
+  it('releases what could not be released when the session ended', () => {
+    const { calls, input } = setup();
+    input.handle({ t: 'pd', s: '1', b: 0, x: 0, y: 0, n: 0 });
+    input.setObstacle('secure-desktop');
+    input.reset();
+    calls.length = 0;
+    input.setObstacle(null);
+    input.setObstacle(null);
+    expect(calls).toEqual([['button', 0, false, 0, 0]]);
+  });
+
+  it('still works while an administrator window is active', () => {
+    const { calls, input } = setup();
+    input.setObstacle('administrator-window');
+    input.handle({ t: 'pm', s: '1', x: 0, y: 0, n: 0 });
+    expect(calls).toHaveLength(1);
+  });
+});
+
 describe('toScreenPosition', () => {
   const video = { width: 1920, height: 1080 };
   const element = { left: 100, top: 50, width: 1000, height: 1000 }; // bars above and below

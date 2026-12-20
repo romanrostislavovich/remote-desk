@@ -1,5 +1,6 @@
 import { desktopCapturer, shell, systemPreferences } from 'electron';
 import type { Capabilities, SystemPermission } from '../shared/api';
+import type { Elevation } from '@remote-desk/protocol';
 import { getNativeInput } from './native';
 
 const isMac = process.platform === 'darwin';
@@ -10,7 +11,7 @@ const SETTINGS_PANE: Record<SystemPermission, string> = {
 };
 
 /** What this computer can offer to the teacher right now. Only macOS asks the user for it. */
-export function getCapabilities(): Capabilities {
+export function getCapabilities(elevation: Elevation): Capabilities {
   const missing: SystemPermission[] = [];
   if (isMac) {
     if (systemPreferences.getMediaAccessStatus('screen') !== 'granted') missing.push('screen');
@@ -19,6 +20,7 @@ export function getCapabilities(): Capabilities {
   return {
     control: getNativeInput() !== null && !missing.includes('input'),
     missingPermissions: missing,
+    elevation,
   };
 }
 

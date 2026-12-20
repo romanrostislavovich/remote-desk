@@ -1,8 +1,9 @@
-import { Injectable, computed, effect, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, resource, signal } from '@angular/core';
 import type {
   AuthOk,
   ControlMessage,
   ControlMode,
+  Obstacle,
   ScreenInfo,
   SessionEndReason,
 } from '@remote-desk/protocol';
@@ -26,6 +27,8 @@ export interface StudentSessionState {
   clipboard: boolean;
   /** The same of the teacher. */
   teacherClipboard: boolean;
+  /** The teacher has asked for administrator rights. */
+  elevationAsked: boolean;
   /** What the teacher did with the files, the newest first. Also shown after the session. */
   activity: FileActivity[];
   /** Why the previous session ended; shown until the next one. */
@@ -40,6 +43,7 @@ const IDLE: StudentSessionState = {
   mode: 'view-only',
   clipboard: true,
   teacherClipboard: true,
+  elevationAsked: false,
   activity: [],
   endReason: null,
 };
@@ -61,6 +65,14 @@ export class StudentSession {
     return phase === 'active' && mode === 'control' && clipboard && teacherClipboard;
   });
 
+  /** What this computer can offer; may change in the system settings. */
+  readonly capabilities = resource({ loader: () => this.api.getCapabilities() });
+  readonly elevation = computed(() =>
+    this.capabilities.hasValue() ? this.capabilities.value().elevation : 'unavailable',
+  );
+  /** The Windows prompt is open, or the app is about to quit. */
+  readonly restarting = signal(false);
+
   private peer: StudentPeer | null = null;
   private files: FileServer | null = null;
   /** Set once the student has agreed; nothing is captured without it. */
@@ -74,6 +86,7 @@ export class StudentSession {
   private capturedId: string | null = null;
   private capturing = false;
   private sendingThumbnails = false;
+  private obstacle: Obstacle | null = null;
 
   constructor() {
     this.api.onSession((event) => this.onEvent(event));
@@ -84,6 +97,7 @@ export class StudentSession {
     if (this.current().phase !== 'incoming') return;
     this.current.update((s) => ({ ...s, phase: 'starting' }));
     const info = await this.api.getAppInfo();
+    const { elevation } = await this.api.getCapabilities();
 
     // Resolves once the frame, the banner and the hotkey are in place.
     const grant = await this.api.respondToSession({ access: requested, screenIds });
@@ -94,6 +108,7 @@ export class StudentSession {
       studentName: this.settings.settings().displayName,
       os: info.platform,
       access: grant.access,
+      elevation,
     };
     await this.captureActiveScreen();
   }
@@ -118,6 +133,38 @@ export class StudentSession {
     this.peer?.send({ type: 'clipboard.sync', enabled });
   }
 
+  async restartElevated(): Promise<void> {
+    if (this.restarting()) return;
+    this.restarting.set(true);
+    if (await this.api.restartElevated()) return; // the app quits
+    this.restarting.set(false);
+    this.declineElevation();
+  }
+
+  declineElevation(): void {
+    if (!this.current().elevationAsked) return;
+    this.current.update((s) => ({ ...s, elevationAsked: false }));
+    this.peer?.send({ type: 'elevation.declined' });
+    void this.api.showElevationRequest(false);
+  }
+
+  private onElevationRequest(peer: StudentPeer): void {
+    const { phase, mode } = this.current();
+    if (phase !== 'active' || mode !== 'control' || this.elevation() !== 'available') {
+      peer.send({ type: 'elevation.declined' });
+      return;
+    }
+    this.current.update((s) => ({ ...s, elevationAsked: true }));
+    void this.api.showElevationRequest(true);
+  }
+
+  private onObstacle(obstacle: Obstacle | null): void {
+    this.obstacle = obstacle;
+    if (this.current().phase === 'active') this.peer?.send({ type: 'system.obstacle', obstacle });
+    // The capture may have stopped meanwhile.
+    if (obstacle !== 'secure-desktop' && this.auth) void this.captureActiveScreen();
+  }
+
   private onControl(peer: StudentPeer, message: ControlMessage): void {
     switch (message.type) {
       case 'auth.otp':
@@ -125,6 +172,9 @@ export class StudentSession {
         break;
       case 'control.mode':
         this.onMode(message.mode);
+        break;
+      case 'elevation.request':
+        this.onElevationRequest(peer);
         break;
       case 'screens.select':
         void this.api.selectScreen(message.screenId);
@@ -155,6 +205,7 @@ export class StudentSession {
     // Refused by the main process if it goes beyond what the student has allowed.
     void this.api.setControlMode(mode).then((actual) => {
       this.current.update((s) => (s.phase === 'active' ? { ...s, mode: actual } : s));
+      if (actual === 'view-only') this.declineElevation();
     });
   }
 
@@ -188,6 +239,7 @@ export class StudentSession {
           track = await this.captureScreen();
         } catch (err) {
           if (revision !== this.revision) continue;
+          if (this.obstacle === 'secure-desktop') return; // again when it is away
           throw err;
         }
         if (revision !== this.revision || !this.peer) {
@@ -217,6 +269,7 @@ export class StudentSession {
     if (this.current().phase === 'starting') {
       peer.share(track, this.screens, auth);
       this.current.update((s) => ({ ...s, phase: 'active', mode: auth.access }));
+      if (this.obstacle) peer.send({ type: 'system.obstacle', obstacle: this.obstacle });
     } else {
       peer.update(track, this.screens);
     }
@@ -287,6 +340,9 @@ export class StudentSession {
       case 'screens':
         this.onScreens(event);
         break;
+      case 'obstacle':
+        this.onObstacle(event.obstacle);
+        break;
       case 'clipboard':
         this.peer?.send({ type: 'clipboard.set', text: event.text });
         break;
@@ -299,6 +355,7 @@ export class StudentSession {
       case 'ended':
         this.auth = null;
         this.capturedId = null;
+        this.obstacle = null;
         this.revision++;
         this.track?.stop();
         this.track = null;

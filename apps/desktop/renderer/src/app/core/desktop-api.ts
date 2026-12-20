@@ -37,9 +37,13 @@ class BrowserFallbackApi implements RemoteDeskApi {
   }
 
   async getCapabilities(): Promise<Capabilities> {
-    return { control: false, missingPermissions: [] };
+    return { control: false, missingPermissions: [], elevation: 'unavailable' };
   }
   async requestPermission(): Promise<void> {}
+  async restartElevated(): Promise<boolean> {
+    return false;
+  }
+  async showElevationRequest(): Promise<void> {}
 
   // Sessions need the main process, so the browser preview is always offline.
   async setTeacherKey(): Promise<void> {}

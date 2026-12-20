@@ -65,7 +65,17 @@ describe('control channel schemas', () => {
   it('round-trips messages', () => {
     const messages: ControlMessage[] = [
       { type: 'auth.pending-consent' },
-      { type: 'auth.ok', studentName: '', os: 'windows', access: 'view-only' },
+      {
+        type: 'auth.ok',
+        studentName: '',
+        os: 'windows',
+        access: 'view-only',
+        elevation: 'elevated',
+      },
+      { type: 'system.obstacle', obstacle: 'secure-desktop' },
+      { type: 'system.obstacle', obstacle: null },
+      { type: 'elevation.request' },
+      { type: 'elevation.declined' },
       { type: 'control.mode', mode: 'control' },
       {
         type: 'screens.list',

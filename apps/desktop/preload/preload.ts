@@ -15,6 +15,8 @@ const api: RemoteDeskApi = {
 
   getCapabilities: () => ipcRenderer.invoke(IPC.getCapabilities),
   requestPermission: (permission) => ipcRenderer.invoke(IPC.requestPermission, permission),
+  restartElevated: () => ipcRenderer.invoke(IPC.restartElevated),
+  showElevationRequest: (visible) => ipcRenderer.invoke(IPC.showElevationRequest, visible),
 
   setTeacherKey: (key) => ipcRenderer.invoke(IPC.setTeacherKey, key),
   getConnection: () => ipcRenderer.invoke(IPC.getConnection),
