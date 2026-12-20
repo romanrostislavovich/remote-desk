@@ -39,7 +39,9 @@
     "otp": "One-time password",
     "otpRenew": "New password",
     "connecting": "{{name}} is connecting: waiting for the password.",
-    "controlAdministrator": "with administrator rights: change Windows settings, install programs and change files of other users."
+    "controlAdministrator": "with administrator rights: change Windows settings, install programs and change files of other users.",
+    "controlWindowsPrompts": "answer Windows prompts (UAC) for you and work in administrator windows: the RemoteDesk service is installed on this computer.",
+    "serviceActive": "The RemoteDesk service passes the teacher's mouse and keyboard, also to Windows prompts (UAC) and administrator windows."
   },
   "teacher": {
     "title": "Connect to a student",
@@ -126,7 +128,8 @@
       "administratorWindow": "This window runs as administrator and does not accept your mouse and keyboard. Ask the student for administrator rights.",
       "noRights": "This window runs as administrator and does not accept your mouse and keyboard. RemoteDesk cannot get these rights in the student's account, so the student has to do this step.",
       "asked": "Waiting for the student to agree…",
-      "declined": "RemoteDesk was not restarted: the student refused or closed the Windows prompt."
+      "declined": "RemoteDesk was not restarted: the student refused or closed the Windows prompt.",
+      "windowsPrompt": "The student sees a Windows prompt. You can answer it: the RemoteDesk service on the student's computer passes your mouse and keyboard."
     }
   },
   "banner": {
@@ -238,6 +241,21 @@
     "steps": "Windows will ask for a confirmation: press “Yes”. RemoteDesk will restart, and you will need to tell the teacher the new password.",
     "decline": "Not now",
     "restart": "Restart as administrator"
+  },
+  "service": {
+    "title": "RemoteDesk service",
+    "text": "With the service, the teacher can answer Windows prompts (UAC) and work in administrator windows without restarting RemoteDesk. It works only during a session in which you have allowed control. Windows will ask you to confirm the installation and the removal.",
+    "risk": "While the service is installed, a harmful program on this computer could use it to get administrator rights without a prompt. Remove the service when you no longer need it.",
+    "status": {
+      "not-installed": "Not installed.",
+      "stopped": "Installed, but not running.",
+      "running": "Installed and running."
+    },
+    "install": "Install the service",
+    "repair": "Start again",
+    "remove": "Remove the service",
+    "declined": "Nothing was changed: the Windows prompt was refused or closed.",
+    "failed": "It did not work."
   },
   "update": {
     "available": "Version {{version}} is available. RemoteDesk will restart, and Windows will ask for a confirmation.",

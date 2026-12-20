@@ -43,13 +43,48 @@ pub fn run_elevated(file: String, parameters: String) -> AsyncTask<RunElevated> 
     AsyncTask::new(RunElevated { file, parameters })
 }
 
+pub struct RunElevatedAndWait {
+    file: String,
+    parameters: String,
+}
+
+impl Task for RunElevatedAndWait {
+    type Output = Option<u32>;
+    type JsValue = Option<u32>;
+
+    fn compute(&mut self) -> napi::Result<Option<u32>> {
+        imp::run_elevated_and_wait(&self.file, &self.parameters).map_err(napi::Error::from_reason)
+    }
+
+    fn resolve(&mut self, _env: Env, exit_code: Option<u32>) -> napi::Result<Option<u32>> {
+        Ok(exit_code)
+    }
+}
+
+/// Like `run_elevated`, without a window, and waits for the program to end: its exit code, or
+/// null if the user has refused.
+#[napi(ts_return_type = "Promise<number | null>")]
+pub fn run_elevated_and_wait(file: String, parameters: String) -> AsyncTask<RunElevatedAndWait> {
+    AsyncTask::new(RunElevatedAndWait { file, parameters })
+}
+
+/// State of a Windows service: "running", "stopped" (also while it starts or stops) or
+/// "not-installed".
+#[napi]
+pub fn service_state(name: String) -> napi::Result<String> {
+    imp::service_state(&name)
+        .map(str::to_string)
+        .map_err(napi::Error::from_reason)
+}
+
 #[cfg(windows)]
 mod imp {
     use std::ffi::c_void;
     use std::mem::size_of;
 
     use windows::Win32::Foundation::{
-        CloseHandle, ERROR_ACCESS_DENIED, ERROR_CANCELLED, HANDLE, WIN32_ERROR,
+        CloseHandle, ERROR_ACCESS_DENIED, ERROR_CANCELLED, ERROR_SERVICE_DOES_NOT_EXIST, HANDLE,
+        WIN32_ERROR,
     };
     use windows::Win32::Security::{
         GetTokenInformation, TOKEN_ELEVATION, TOKEN_ELEVATION_TYPE, TOKEN_INFORMATION_CLASS,
@@ -58,18 +93,24 @@ mod imp {
     use windows::Win32::System::Com::{
         COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize,
     };
+    use windows::Win32::System::Services::{
+        CloseServiceHandle, OpenSCManagerW, OpenServiceW, QueryServiceStatus, SC_HANDLE,
+        SC_MANAGER_CONNECT, SERVICE_QUERY_STATUS, SERVICE_RUNNING, SERVICE_STATUS,
+    };
     use windows::Win32::System::StationsAndDesktops::{
         CloseDesktop, DESKTOP_CONTROL_FLAGS, DESKTOP_READOBJECTS, GetUserObjectInformationW,
         OpenInputDesktop, UOI_NAME,
     };
     use windows::Win32::System::Threading::{
-        GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION,
+        GetCurrentProcess, GetExitCodeProcess, INFINITE, OpenProcess, OpenProcessToken,
+        PROCESS_QUERY_LIMITED_INFORMATION, WaitForSingleObject,
     };
     use windows::Win32::UI::Shell::{
-        SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW,
+        SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
+        ShellExecuteExW,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetForegroundWindow, GetWindowThreadProcessId, SW_SHOWNORMAL,
+        GetForegroundWindow, GetWindowThreadProcessId, SHOW_WINDOW_CMD, SW_HIDE, SW_SHOWNORMAL,
     };
     use windows::core::{Error, HSTRING, PCWSTR, w};
 
@@ -200,16 +241,43 @@ mod imp {
     }
 
     pub fn run_elevated(file: &str, parameters: &str) -> Result<bool, String> {
+        Ok(shell_execute(file, parameters, SW_SHOWNORMAL, false)?.is_some())
+    }
+
+    pub fn run_elevated_and_wait(file: &str, parameters: &str) -> Result<Option<u32>, String> {
+        let Some(process) = shell_execute(file, parameters, SW_HIDE, true)? else {
+            return Ok(None);
+        };
+        let process = Handle(process);
+        let mut code = 0;
+        // SAFETY: the process handle is open; `code` is a valid place for the result.
+        unsafe {
+            WaitForSingleObject(process.0, INFINITE);
+            GetExitCodeProcess(process.0, &mut code)
+        }
+        .map_err(|err| err.to_string())?;
+        Ok(Some(code))
+    }
+
+    /// "runas": the UAC prompt. None if the user has refused; with `wait`, the process to close.
+    fn shell_execute(
+        file: &str,
+        parameters: &str,
+        show: SHOW_WINDOW_CMD,
+        wait: bool,
+    ) -> Result<Option<HANDLE>, String> {
         let file = HSTRING::from(file);
         let parameters = HSTRING::from(parameters);
         let mut info = SHELLEXECUTEINFOW {
             cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
             // The thread has no message loop and the caller reports errors itself.
-            fMask: SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
+            fMask: SEE_MASK_NOASYNC
+                | SEE_MASK_FLAG_NO_UI
+                | if wait { SEE_MASK_NOCLOSEPROCESS } else { 0 },
             lpVerb: w!("runas"),
             lpFile: PCWSTR(file.as_ptr()),
             lpParameters: PCWSTR(parameters.as_ptr()),
-            nShow: SW_SHOWNORMAL.0,
+            nShow: show.0,
             ..Default::default()
         };
         // SAFETY: `info` is complete and its strings outlive the call; COM is released only if
@@ -223,10 +291,42 @@ mod imp {
             result
         };
         match result {
-            Ok(()) => Ok(true),
-            Err(err) if is(&err, ERROR_CANCELLED) => Ok(false),
+            Ok(()) if wait && info.hProcess.is_invalid() => Err("No process was started".into()),
+            Ok(()) => Ok(Some(info.hProcess)),
+            Err(err) if is(&err, ERROR_CANCELLED) => Ok(None),
             Err(err) => Err(err.to_string()),
         }
+    }
+
+    /// Closes a service handle in every case.
+    struct Service(SC_HANDLE);
+
+    impl Drop for Service {
+        fn drop(&mut self) {
+            // SAFETY: opened by us and closed once.
+            let _ = unsafe { CloseServiceHandle(self.0) };
+        }
+    }
+
+    pub fn service_state(name: &str) -> Result<&'static str, String> {
+        // SAFETY: plain calls; the handles are closed by `Service`.
+        let manager = unsafe { OpenSCManagerW(PCWSTR::null(), PCWSTR::null(), SC_MANAGER_CONNECT) }
+            .map(Service)
+            .map_err(|err| err.to_string())?;
+        let service =
+            match unsafe { OpenServiceW(manager.0, &HSTRING::from(name), SERVICE_QUERY_STATUS) } {
+                Ok(service) => Service(service),
+                Err(err) if is(&err, ERROR_SERVICE_DOES_NOT_EXIST) => return Ok("not-installed"),
+                Err(err) => return Err(err.to_string()),
+            };
+        let mut status = SERVICE_STATUS::default();
+        // SAFETY: `status` is a valid place for the result.
+        unsafe { QueryServiceStatus(service.0, &mut status) }.map_err(|err| err.to_string())?;
+        Ok(if status.dwCurrentState == SERVICE_RUNNING {
+            "running"
+        } else {
+            "stopped"
+        })
     }
 }
 
@@ -242,5 +342,13 @@ mod imp {
 
     pub fn run_elevated(_file: &str, _parameters: &str) -> Result<bool, String> {
         Err("Only Windows has administrator prompts".into())
+    }
+
+    pub fn run_elevated_and_wait(_file: &str, _parameters: &str) -> Result<Option<u32>, String> {
+        Err("Only Windows has administrator prompts".into())
+    }
+
+    pub fn service_state(_name: &str) -> Result<&'static str, String> {
+        Ok("not-installed")
     }
 }

@@ -1,0 +1,120 @@
+//! Windows shows a UAC prompt on a desktop of its own (the secure desktop). Input and pictures
+//! reach it only from a thread that is on that desktop, and only the system may go there.
+
+use std::ffi::c_void;
+use std::mem::size_of;
+
+use windows::Win32::Foundation::{GENERIC_ALL, HANDLE};
+use windows::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
+};
+use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
+use windows::Win32::System::StationsAndDesktops::{
+    CloseDesktop, DESKTOP_ACCESS_FLAGS, DESKTOP_CONTROL_FLAGS, GetUserObjectInformationW, HDESK,
+    OpenInputDesktop, SetThreadDesktop, UOI_NAME,
+};
+use windows::Win32::System::Threading::GetCurrentProcessId;
+
+/// Keeps the calling thread on the desktop that gets the input. A thread with windows or hooks
+/// cannot change its desktop: the helper's threads have none.
+#[derive(Default)]
+pub struct DesktopFollower {
+    current: Option<HDESK>,
+    name: String,
+}
+
+impl DesktopFollower {
+    /// Moves to the input desktop if it has changed. True if it is not the usual one.
+    pub fn follow(&mut self) -> windows::core::Result<bool> {
+        // SAFETY: plain call; the desktop is kept or closed below.
+        let desktop = unsafe {
+            OpenInputDesktop(
+                DESKTOP_CONTROL_FLAGS(0),
+                false,
+                DESKTOP_ACCESS_FLAGS(GENERIC_ALL.0),
+            )
+        }?;
+        let name = desktop_name(desktop);
+        if self.current.is_some() && name == self.name {
+            // SAFETY: opened above and not used.
+            let _ = unsafe { CloseDesktop(desktop) };
+            return Ok(self.is_secure());
+        }
+        // SAFETY: the desktop is open; on success it stays open while the thread is on it.
+        if let Err(err) = unsafe { SetThreadDesktop(desktop) } {
+            // SAFETY: opened above and not used.
+            let _ = unsafe { CloseDesktop(desktop) };
+            return Err(err);
+        }
+        if let Some(previous) = self.current.replace(desktop) {
+            // SAFETY: the thread is not on it any more.
+            let _ = unsafe { CloseDesktop(previous) };
+        }
+        self.name = name;
+        Ok(self.is_secure())
+    }
+
+    fn is_secure(&self) -> bool {
+        !self.name.eq_ignore_ascii_case("default")
+    }
+}
+
+/// Whether a UAC prompt is open: `consent.exe` draws it. The lock screen and the Ctrl+Alt+Del
+/// screen are secure desktops too, but they are the student's own (ADR-0002).
+pub fn uac_prompt_open() -> bool {
+    let session = session_of(
+        // SAFETY: plain query.
+        unsafe { GetCurrentProcessId() },
+    );
+    // SAFETY: the snapshot is closed by `Owned`; `entry` has its size set.
+    unsafe {
+        let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
+            return false;
+        };
+        let snapshot = crate::handle::Owned(snapshot);
+        let mut entry = PROCESSENTRY32W {
+            dwSize: size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
+        let mut next = Process32FirstW(snapshot.0, &mut entry);
+        while next.is_ok() {
+            let length = entry.szExeFile.iter().position(|&c| c == 0).unwrap_or(260);
+            let name = String::from_utf16_lossy(&entry.szExeFile[..length]);
+            if name.eq_ignore_ascii_case("consent.exe")
+                && session.is_some()
+                && session_of(entry.th32ProcessID) == session
+            {
+                return true;
+            }
+            next = Process32NextW(snapshot.0, &mut entry);
+        }
+        false
+    }
+}
+
+fn session_of(process: u32) -> Option<u32> {
+    let mut session = 0;
+    // SAFETY: `session` is a valid place for the result.
+    unsafe { ProcessIdToSessionId(process, &mut session) }
+        .ok()
+        .map(|()| session)
+}
+
+fn desktop_name(desktop: HDESK) -> String {
+    let mut name = [0u16; 64];
+    // SAFETY: the buffer and its size in bytes match; the desktop is open.
+    let result = unsafe {
+        GetUserObjectInformationW(
+            HANDLE(desktop.0),
+            UOI_NAME,
+            Some(name.as_mut_ptr() as *mut c_void),
+            size_of::<[u16; 64]>() as u32,
+            None,
+        )
+    };
+    if result.is_err() {
+        return String::new();
+    }
+    let length = name.iter().position(|&c| c == 0).unwrap_or(name.len());
+    String::from_utf16_lossy(&name[..length])
+}

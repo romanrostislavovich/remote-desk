@@ -16,6 +16,12 @@ if (process.platform === 'win32') {
 } else {
   assert.equal(elevation, 'unavailable');
 }
+if (process.platform === 'win32') {
+  assert.equal(native.serviceState('EventLog'), 'running');
+  assert.equal(native.serviceState('RemoteDeskNoSuchService'), 'not-installed');
+} else {
+  assert.equal(native.serviceState('RemoteDeskService'), 'not-installed');
+}
 // CI is an administrator already, so there is no prompt. Elsewhere it would need a person.
 if (process.platform === 'win32' && elevation === 'elevated' && process.env.CI) {
   const { existsSync, mkdtempSync, rmSync } = require('node:fs');
@@ -30,6 +36,8 @@ if (process.platform === 'win32' && elevation === 'elevated' && process.env.CI) 
     }
     assert.ok(existsSync(marker), 'the program was not started');
     await assert.rejects(native.runElevated(join(dir, 'missing.exe'), ''));
+    assert.equal(await native.runElevatedAndWait('cmd.exe', '/d /c exit 7'), 7);
+    await assert.rejects(native.runElevatedAndWait(join(dir, 'missing.exe'), ''));
     rmSync(dir, { recursive: true });
     console.log('runElevated works');
   })();

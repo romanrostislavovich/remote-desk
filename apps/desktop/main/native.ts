@@ -17,6 +17,9 @@ export interface NativeSystem {
   inputObstacle(): Obstacle | null;
   /** False if the user has refused the UAC prompt. */
   runElevated(file: string, parameters: string): Promise<boolean>;
+  /** Without a window; the exit code, or null if the user has refused the UAC prompt. */
+  runElevatedAndWait(file: string, parameters: string): Promise<number | null>;
+  serviceState(name: string): 'running' | 'stopped' | 'not-installed';
 }
 
 interface NativeModule extends NativeInput, NativeSystem {
@@ -54,6 +57,8 @@ const fake: (NativeInput & NativeSystem) | null =
         elevation: () => (process.argv.includes('--fake-elevated') ? 'elevated' : 'available'),
         inputObstacle: () => null,
         runElevated: async () => true,
+        runElevatedAndWait: async () => 0,
+        serviceState: () => 'not-installed',
       }
     : null;
 

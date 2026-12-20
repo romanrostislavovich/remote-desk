@@ -52,7 +52,9 @@ jobs:
           components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: packages/native
+          workspaces: |
+            packages/native
+            native/service
       - run: pnpm install --frozen-lockfile
       - name: rustfmt
         working-directory: packages/native
@@ -62,6 +64,16 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
       - run: pnpm --filter @remote-desk/native build:native
       - run: pnpm --filter @remote-desk/native test:native
+      # The RemoteDesk service (ADR-0002, stage 2); packaged with the Windows app.
+      - name: Service build and tests
+        if: runner.os == 'Windows'
+        working-directory: native/service
+        shell: bash
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+          cargo build --release
       - run: pnpm build
       - name: Package a test build
         run: pnpm --filter @remote-desk/desktop package
@@ -73,6 +85,12 @@ jobs:
         if: runner.os == 'Windows'
         timeout-minutes: 10
         run: pnpm --filter @remote-desk/desktop test:e2e --expect-control --app=release/win-unpacked/RemoteDesk.exe
+      # Installs the app into Program Files, the service through the app, and a session that uses it.
+      - name: Service end to end
+        if: runner.os == 'Windows'
+        timeout-minutes: 10
+        working-directory: apps/desktop
+        run: node e2e/service.mjs --app=release/win-unpacked/RemoteDesk.exe release
       - name: Installation and update
         if: runner.os == 'Windows'
         timeout-minutes: 10

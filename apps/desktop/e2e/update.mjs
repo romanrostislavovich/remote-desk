@@ -3,7 +3,7 @@
 //
 //   node e2e/update.mjs <folder with the installer> <folder with a newer one>
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createReadStream, existsSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -28,11 +28,23 @@ const powershell = (command) =>
 const version = () => powershell(`(Get-Item '${exe}').VersionInfo.ProductVersion`);
 const running = () =>
   powershell('@(Get-Process RemoteDesk -ErrorAction SilentlyContinue).Count') !== '0';
+/** 1060: the service does not exist. */
+const serviceState = () => {
+  const { status, stdout } = spawnSync('sc.exe', ['query', 'RemoteDeskService'], {
+    encoding: 'utf8',
+  });
+  if (status === 1060) return 'not-installed';
+  return /RUNNING/.test(stdout) ? 'running' : 'stopped';
+};
 
 execFileSync(installer(current), ['/S']);
 await until('the app to be installed', () => existsSync(exe) && existsSync(join(dir, 'resources')));
 const before = version();
 step(`version ${before} is installed into Program Files`);
+
+// The update has to replace the program of a running service.
+execFileSync(join(dir, 'resources', 'service', 'remote-desk-service.exe'), ['install']);
+await until('the service', () => serviceState() === 'running');
 
 const server = createServer((request, response) => {
   const file = join(next, basename(new URL(request.url, 'http://localhost').pathname));
@@ -59,11 +71,14 @@ await until('the app to quit', () => app.exitCode !== null, 120_000);
 await until('the new version', () => existsSync(exe) && version().startsWith('99.0.0'), 120_000);
 await until('the app to start again', running, 60_000);
 step('the update is installed and the app starts again');
+await until('the service to run again', () => serviceState() === 'running', 30_000);
+step('the service is updated too and keeps running');
 
 server.close();
 powershell('Stop-Process -Name RemoteDesk -Force');
 await until('the app to stop', () => !running());
 execFileSync(join(dir, 'Uninstall RemoteDesk.exe'), ['/S']);
 await until('the app to be removed', () => !existsSync(exe), 60_000);
-step('the app is uninstalled');
+await until('the service to be removed', () => serviceState() === 'not-installed');
+step('the app is uninstalled, with the service');
 process.exit(0);

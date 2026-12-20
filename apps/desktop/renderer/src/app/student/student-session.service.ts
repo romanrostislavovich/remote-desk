@@ -12,6 +12,7 @@ import { DesktopApi } from '../core/desktop-api';
 import { SettingsService } from '../core/settings.service';
 import { FileServer } from '../files/file-server';
 import { StudentPeer } from '../rtc/peer';
+import { SecurePicture } from './secure-picture';
 
 export interface StudentSessionState {
   /** `connecting`: the teacher has to enter the password first. */
@@ -29,6 +30,8 @@ export interface StudentSessionState {
   teacherClipboard: boolean;
   /** The teacher has asked for administrator rights. */
   elevationAsked: boolean;
+  /** The RemoteDesk service passes the teacher's input, also to Windows prompts. */
+  serviceActive: boolean;
   /** What the teacher did with the files, the newest first. Also shown after the session. */
   activity: FileActivity[];
   /** Why the previous session ended; shown until the next one. */
@@ -44,6 +47,7 @@ const IDLE: StudentSessionState = {
   clipboard: true,
   teacherClipboard: true,
   elevationAsked: false,
+  serviceActive: false,
   activity: [],
   endReason: null,
 };
@@ -87,6 +91,9 @@ export class StudentSession {
   private capturing = false;
   private sendingThumbnails = false;
   private obstacle: Obstacle | null = null;
+  private assisted = false;
+  /** Sent instead of the screen capture while the service shows a UAC prompt. */
+  private securePicture: SecurePicture | null = null;
 
   constructor() {
     this.api.onSession((event) => this.onEvent(event));
@@ -158,11 +165,38 @@ export class StudentSession {
     void this.api.showElevationRequest(true);
   }
 
-  private onObstacle(obstacle: Obstacle | null): void {
+  private onObstacle(obstacle: Obstacle | null, assisted: boolean): void {
     this.obstacle = obstacle;
-    if (this.current().phase === 'active') this.peer?.send({ type: 'system.obstacle', obstacle });
+    this.assisted = assisted;
+    if (this.current().phase === 'active') {
+      this.peer?.send({ type: 'system.obstacle', obstacle, assisted });
+    }
+    if (obstacle === 'secure-desktop' && assisted) {
+      this.showSecurePicture();
+      return;
+    }
+    this.hideSecurePicture();
     // The capture may have stopped meanwhile.
     if (obstacle !== 'secure-desktop' && this.auth) void this.captureActiveScreen();
+  }
+
+  private showSecurePicture(): void {
+    const screen = this.screens.screens.find(({ id }) => id === this.screens.activeId);
+    if (this.securePicture || !screen || !this.peer || this.current().phase !== 'active') return;
+    const picture = new SecurePicture(screen.width, screen.height);
+    this.securePicture = picture;
+    this.revision++; // a capture that is still starting is not wanted any more
+    this.track = picture.track;
+    this.peer.update(picture.track, this.screens);
+  }
+
+  /** The real screen comes back. */
+  private hideSecurePicture(): void {
+    if (!this.securePicture) return;
+    this.securePicture.stop();
+    this.securePicture = null;
+    this.track = null;
+    this.capturedId = null;
   }
 
   private onControl(peer: StudentPeer, message: ControlMessage): void {
@@ -223,6 +257,14 @@ export class StudentSession {
   private onScreens(state: ScreensState): void {
     this.setScreens(state);
     if (!this.auth) return;
+    const screen = state.screens.find(({ id }) => id === state.activeId);
+    if (this.securePicture && screen) {
+      // The service now photographs that monitor.
+      this.securePicture.resize(screen.width, screen.height);
+      this.capturedId = null;
+      this.peer?.update(null, state);
+      return;
+    }
     if (state.activeId === this.capturedId) this.peer?.update(null, state);
     else void this.captureActiveScreen();
   }
@@ -241,6 +283,10 @@ export class StudentSession {
           if (revision !== this.revision) continue;
           if (this.obstacle === 'secure-desktop') return; // again when it is away
           throw err;
+        }
+        if (this.securePicture) {
+          track.stop(); // the service shows the UAC prompt; the screen comes back after it
+          return;
         }
         if (revision !== this.revision || !this.peer) {
           track.stop(); // it may show a monitor that is not the chosen one any more
@@ -269,7 +315,9 @@ export class StudentSession {
     if (this.current().phase === 'starting') {
       peer.share(track, this.screens, auth);
       this.current.update((s) => ({ ...s, phase: 'active', mode: auth.access }));
-      if (this.obstacle) peer.send({ type: 'system.obstacle', obstacle: this.obstacle });
+      if (this.obstacle || this.assisted) {
+        peer.send({ type: 'system.obstacle', obstacle: this.obstacle, assisted: this.assisted });
+      }
     } else {
       peer.update(track, this.screens);
     }
@@ -341,7 +389,13 @@ export class StudentSession {
         this.onScreens(event);
         break;
       case 'obstacle':
-        this.onObstacle(event.obstacle);
+        this.onObstacle(event.obstacle, event.assisted);
+        break;
+      case 'service':
+        this.current.update((s) => ({ ...s, serviceActive: event.active }));
+        break;
+      case 'secure-frame':
+        this.securePicture?.draw(event.image);
         break;
       case 'clipboard':
         this.peer?.send({ type: 'clipboard.set', text: event.text });
@@ -356,6 +410,9 @@ export class StudentSession {
         this.auth = null;
         this.capturedId = null;
         this.obstacle = null;
+        this.assisted = false;
+        this.securePicture?.stop();
+        this.securePicture = null;
         this.revision++;
         this.track?.stop();
         this.track = null;

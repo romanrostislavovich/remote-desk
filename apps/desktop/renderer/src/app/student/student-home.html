@@ -47,6 +47,7 @@
 
       @if (capabilities.value()?.control) {
         <rd-administrator-rights />
+        <rd-windows-service />
       }
 
       <rd-connection-settings />
@@ -110,6 +111,9 @@
               @if (session.elevation() === 'elevated') {
                 <li class="important">{{ t('student.controlAdministrator') }}</li>
               }
+              @if (capabilities.value()?.service === 'running') {
+                <li class="important">{{ t('student.controlWindowsPrompts') }}</li>
+              }
             </ul>
           }
           @if (capabilities.value()?.control === false) {
@@ -161,6 +165,9 @@
             <p>{{ t('student.activeFrame') }}</p>
           }
           @if (state.mode === 'control') {
+            @if (state.serviceActive) {
+              <p class="important">{{ t('student.serviceActive') }}</p>
+            }
             <p>{{ t('student.filesOpen') }}</p>
             <mat-checkbox
               [checked]="state.clipboard"

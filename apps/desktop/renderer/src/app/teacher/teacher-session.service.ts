@@ -41,6 +41,8 @@ export interface TeacherSessionState {
   elevationRequest: 'none' | 'asked' | 'declined';
   /** Why the input has no effect right now. */
   obstacle: Obstacle | null;
+  /** The student's RemoteDesk service passes the input there; a UAC prompt is in the picture. */
+  assisted: boolean;
   /** Why the previous attempt or session ended; shown until the next one. */
   endReason: SessionEndReason | null;
   error: RequestError | null;
@@ -61,6 +63,7 @@ const IDLE: TeacherSessionState = {
   elevation: 'unavailable',
   elevationRequest: 'none',
   obstacle: null,
+  assisted: false,
   endReason: null,
   error: null,
 };
@@ -189,6 +192,8 @@ export class TeacherSession {
       case 'consent':
       case 'screens':
       case 'obstacle':
+      case 'service':
+      case 'secure-frame':
       case 'file-activity':
         break;
     }
@@ -247,7 +252,11 @@ export class TeacherSession {
         this.current.update((s) => ({ ...s, studentClipboard: message.enabled }));
         break;
       case 'system.obstacle':
-        this.current.update((s) => ({ ...s, obstacle: message.obstacle }));
+        this.current.update((s) => ({
+          ...s,
+          obstacle: message.obstacle,
+          assisted: message.assisted,
+        }));
         break;
       case 'elevation.declined':
         this.current.update((s) =>

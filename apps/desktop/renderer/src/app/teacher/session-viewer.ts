@@ -70,8 +70,9 @@ export class SessionViewer {
   );
   /** What the teacher should know about the administrator rights; a key of `viewer.notice`. */
   protected readonly notice = computed(() => {
-    const { obstacle, elevation, elevationRequest } = this.session.state();
-    if (!this.controlling() || obstacle === 'secure-desktop') return null;
+    const { obstacle, assisted, elevation, elevationRequest } = this.session.state();
+    if (!this.controlling()) return null;
+    if (obstacle === 'secure-desktop') return assisted ? 'windowsPrompt' : null;
     if (elevationRequest === 'asked') return 'asked';
     if (elevationRequest === 'declined') return 'declined';
     if (obstacle !== 'administrator-window') return null;

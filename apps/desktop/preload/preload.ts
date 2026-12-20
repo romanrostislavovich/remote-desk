@@ -17,6 +17,7 @@ const api: RemoteDeskApi = {
   requestPermission: (permission) => ipcRenderer.invoke(IPC.requestPermission, permission),
   restartElevated: () => ipcRenderer.invoke(IPC.restartElevated),
   showElevationRequest: (visible) => ipcRenderer.invoke(IPC.showElevationRequest, visible),
+  changeService: (action) => ipcRenderer.invoke(IPC.changeService, action),
 
   getUpdate: () => ipcRenderer.invoke(IPC.getUpdate),
   onUpdate: (listener) => subscribe(IPC.updateChanged, listener),

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The RemoteDesk service on Windows, installed by the student with a button: the teacher can answer Windows
+  prompts (UAC) and work in administrator windows without restarting the app. The consent request says so.
+  While the service is installed, a harmful program on the student's computer could use it to get administrator
+  rights without a prompt: remove it when it is not needed.
+- Protocol version 7: the server and all apps have to be updated together.
 - File manager: after a deletion or a renaming the focus no longer jumps back to the other panel.
 
 ## 0.1.0

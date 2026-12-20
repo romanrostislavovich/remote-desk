@@ -107,7 +107,9 @@
     @if (filesOpen()) {
       <rd-file-manager [studentName]="session.state().studentName || t('viewer.unnamed')" />
     }
-    @if (session.state().obstacle === 'secure-desktop' && !filesOpen()) {
+    @if (
+      session.state().obstacle === 'secure-desktop' && !session.state().assisted && !filesOpen()
+    ) {
       <p class="secure" role="status">{{ t('viewer.secureDesktop') }}</p>
     }
     @if (!hasPicture()) {

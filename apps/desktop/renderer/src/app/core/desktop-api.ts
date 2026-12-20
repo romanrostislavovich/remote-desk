@@ -9,6 +9,7 @@ import type {
   FilesApi,
   RemoteDeskApi,
   ScreenThumbnail,
+  ServiceChange,
   Unsubscribe,
   UpdateState,
 } from '../../../../shared/api';
@@ -38,13 +39,21 @@ class BrowserFallbackApi implements RemoteDeskApi {
   }
 
   async getCapabilities(): Promise<Capabilities> {
-    return { control: false, missingPermissions: [], elevation: 'unavailable' };
+    return {
+      control: false,
+      missingPermissions: [],
+      elevation: 'unavailable',
+      service: 'unavailable',
+    };
   }
   async requestPermission(): Promise<void> {}
   async restartElevated(): Promise<boolean> {
     return false;
   }
   async showElevationRequest(): Promise<void> {}
+  async changeService(): Promise<ServiceChange> {
+    return { result: 'failed', status: 'unavailable' };
+  }
 
   async getUpdate(): Promise<UpdateState> {
     return { status: 'none' };

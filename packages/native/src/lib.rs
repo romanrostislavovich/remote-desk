@@ -1,6 +1,8 @@
-//! RemoteDesk native addon: display enumeration, input injection, administrator rights.
+//! RemoteDesk native addon: display enumeration, input injection, administrator rights and the
+//! state of the RemoteDesk service.
 
 mod displays;
+mod inject;
 mod input;
 mod keymap;
 mod system;
@@ -15,4 +17,4 @@ pub fn native_version() -> String {
 
 pub use displays::{DisplayInfo, get_displays};
 pub use input::{key, pointer_button, pointer_move, wheel};
-pub use system::{elevation, input_obstacle, run_elevated};
+pub use system::{elevation, input_obstacle, run_elevated, run_elevated_and_wait, service_state};

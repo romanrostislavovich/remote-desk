@@ -66,7 +66,13 @@ describe('ElevationManager', () => {
     const run = vi.fn(runElevated);
     const onRestart = vi.fn();
     const manager = new ElevationManager({
-      native: () => ({ elevation: () => state, inputObstacle: () => null, runElevated: run }),
+      native: () => ({
+        elevation: () => state,
+        inputObstacle: () => null,
+        runElevated: run,
+        runElevatedAndWait: async () => 0,
+        serviceState: () => 'not-installed',
+      }),
       executable: 'app.exe',
       parameters: () => '--x',
       onRestart,

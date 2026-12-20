@@ -154,16 +154,17 @@ export class Stand {
     return child;
   }
 
-  async startApp(name, extraArgs = []) {
+  /** `app`: another packaged app than the one given with `--app=`. */
+  async startApp(name, extraArgs = [], app = executable) {
     const debugPort = this.#nextDebugPort++;
     const args = [
       // The fake input makes the control testable without the native addon; ignored if packaged.
-      ...(packaged ? [] : ['.', '--fake-input']),
+      ...(packaged || app !== executable ? [] : ['.', '--fake-input']),
       `--user-data-dir=${join(this.#dir, name)}`,
       `--remote-debugging-port=${debugPort}`,
       ...extraArgs,
     ];
-    const child = this.#run(executable, args, { cwd: desktopDir });
+    const child = this.#run(app, args, { cwd: desktopDir });
     const isOverlay = (url) => url.includes('view=banner') || url.includes('session-frame');
     return {
       child,
