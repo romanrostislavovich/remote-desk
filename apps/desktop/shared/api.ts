@@ -49,6 +49,13 @@ export interface Capabilities {
   elevation: Elevation;
 }
 
+/** A newer version of the app. `manual`: only the download page can be opened. */
+export type UpdateState =
+  | { status: 'none' }
+  | { status: 'available'; version: string; manual: boolean }
+  | { status: 'downloading'; version: string; percent: number }
+  | { status: 'failed'; version: string };
+
 /** Connection to the signaling server. */
 export interface ConnectionState {
   /**
@@ -189,6 +196,11 @@ export interface RemoteDeskApi {
   /** Student: the teacher asks for these rights; brings the window to the student's attention. */
   showElevationRequest(visible: boolean): Promise<void>;
 
+  getUpdate(): Promise<UpdateState>;
+  onUpdate(listener: (state: UpdateState) => void): Unsubscribe;
+  /** Downloads and installs it, then the app restarts. Has no effect during a session. */
+  installUpdate(): Promise<void>;
+
   setTeacherKey(key: string): Promise<void>;
   getConnection(): Promise<ConnectionState>;
   onConnection(listener: (state: ConnectionState) => void): Unsubscribe;
@@ -241,6 +253,9 @@ export const IPC = {
   requestPermission: 'app:request-permission',
   restartElevated: 'app:restart-elevated',
   showElevationRequest: 'app:show-elevation-request',
+  getUpdate: 'update:get',
+  updateChanged: 'update:changed',
+  installUpdate: 'update:install',
   setTeacherKey: 'connection:set-teacher-key',
   getConnection: 'connection:get',
   connectionChanged: 'connection:changed',

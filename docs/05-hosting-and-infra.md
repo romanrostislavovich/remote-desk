@@ -49,10 +49,11 @@ VPS будет куплен позже (или подойдёт существу
 
 | ОС | Формат | Подпись | Обновления |
 |----|--------|---------|------------|
-| Windows | NSIS installer (`RemoteDesk-Setup-x.y.z.exe`) | SignPath Foundation (бесплатно для OSS) | electron-updater, GitHub Releases |
-| macOS | dmg (universal или arm64 + x64) | ad-hoc (без Apple Developer) | Вручную: скачать новую версию. В приложении есть уведомление «доступна новая версия» |
+| Windows | NSIS installer (`RemoteDesk-Setup-x.y.z.exe`), в Program Files | Пока нет; план — SignPath Foundation (бесплатно для OSS) | По кнопке в приложении: electron-updater, GitHub Releases |
+| macOS | dmg (arm64) | ad-hoc (без Apple Developer) | Вручную: скачать новую версию. В приложении есть уведомление «доступна новая версия» |
 
-Релизы публикуются в **GitHub Releases** публичного репозитория.
+Релизы публикуются в **GitHub Releases** публичного репозитория. Тег `vX.Y.Z` запускает `release.yml`: те же проверки,
+что и в CI, затем черновик релиза. Публикует его человек.
 
 ## Мониторинг (минимум)
 

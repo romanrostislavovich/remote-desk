@@ -81,11 +81,12 @@
 
 ## Фаза 7 — Упаковка и релиз
 
-- [ ] electron-builder: NSIS (Windows, в Program Files: приложение запускают и от администратора), dmg ad-hoc (macOS).
-- [ ] electron-updater (Windows), уведомление о версии (macOS).
-- [ ] CI-релиз в GitHub Releases.
-- [ ] Заявка в SignPath Foundation, подпись в CI.
-- [ ] Инструкции для студентов (EN/RU/UK): установка, SmartScreen, macOS-разрешения.
+- [x] electron-builder: NSIS (Windows, в Program Files: приложение запускают и от администратора), dmg ad-hoc (macOS).
+- [x] electron-updater (Windows), уведомление о версии (macOS).
+- [x] CI-релиз: тег `v*` собирает, проверяет и создаёт черновик в GitHub Releases.
+- [ ] Публикация 0.1.0 (pre-release).
+- [ ] Заявка в SignPath Foundation ([текст](signpath-application.md)), подпись в CI.
+- [x] Инструкции для студентов ([EN](install/en.md)/[RU](install/ru.md)/[UK](install/uk.md)): установка, SmartScreen, macOS-разрешения.
 
 **→ MVP готов.**
 

@@ -10,6 +10,7 @@ node_modules/
 dist/
 out/
 release/
+release-next/
 .angular/
 target/
 *.node

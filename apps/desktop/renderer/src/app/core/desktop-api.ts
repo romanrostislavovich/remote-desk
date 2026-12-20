@@ -10,6 +10,7 @@ import type {
   RemoteDeskApi,
   ScreenThumbnail,
   Unsubscribe,
+  UpdateState,
 } from '../../../../shared/api';
 import type { ControlMode } from '@remote-desk/protocol';
 import { parseSettings, type Settings, type SettingsPatch } from '../../../../shared/settings';
@@ -44,6 +45,14 @@ class BrowserFallbackApi implements RemoteDeskApi {
     return false;
   }
   async showElevationRequest(): Promise<void> {}
+
+  async getUpdate(): Promise<UpdateState> {
+    return { status: 'none' };
+  }
+  onUpdate(): Unsubscribe {
+    return noop;
+  }
+  async installUpdate(): Promise<void> {}
 
   // Sessions need the main process, so the browser preview is always offline.
   async setTeacherKey(): Promise<void> {}

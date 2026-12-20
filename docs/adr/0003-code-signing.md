@@ -43,4 +43,5 @@
 1. На время разработки — без подписи.
 2. Подать заявку в **SignPath Foundation**, когда будет первый рабочий релиз (MVP), и настроить подпись в GitHub Actions.
 3. macOS — ad-hoc и подробная инструкция для студентов со скриншотами на 3 языках.
+   Текст заявки и дальнейшие шаги: [signpath-application.md](../signpath-application.md).
 4. Если SignPath откажет, рассмотреть Microsoft Store или вернуться к вопросу платного сертификата / Azure Artifact Signing.

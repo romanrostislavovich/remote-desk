@@ -1,0 +1,47 @@
+name: Release
+
+# A tag like v0.1.0 builds and tests everything, then makes a draft. A person publishes it.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: The tag matches the version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node scripts/version.mjs --check "$GITHUB_REF_NAME"
+
+  build:
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
+  draft:
+    name: Draft release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: RemoteDesk-*
+          path: files
+          merge-multiple: true
+      - name: Create the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd files && sha256sum *.exe *.dmg > SHA256SUMS.txt)
+          ls -l files
+          version="${GITHUB_REF_NAME#v}"
+          awk -v v="$version" '$0 ~ "^## " { on = ($2 == v) ; next } on' CHANGELOG.md > notes.md
+          cat docs/release-footer.md >> notes.md
+          prerelease=$([[ "$version" == 0.* || "$version" == *-* ]] && echo --prerelease || true)
+          gh release create "$GITHUB_REF_NAME" files/* --draft $prerelease \
+            --title "RemoteDesk $version" --notes-file notes.md
