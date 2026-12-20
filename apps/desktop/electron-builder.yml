@@ -26,6 +26,11 @@ electronFuses:
   resetAdHocDarwinSignature: true
 win:
   target: nsis
+  # The RemoteDesk service (ADR-0002, stage 2), built by CI. The app offers it only when it is there.
+  extraResources:
+    - from: ../../native/service/target/release
+      to: service
+      filter: [remote-desk-service.exe]
 nsis:
   artifactName: RemoteDesk-Setup-${version}.${ext}
   # No questions, and always Program Files: there other programs cannot replace the files.
@@ -34,6 +39,8 @@ nsis:
   installerLanguages: [en_US, ru_RU, uk_UA]
   # The device ID and the address book survive a reinstallation.
   deleteAppDataOnUninstall: false
+  # Stops the service for an update and removes it with the app.
+  include: build/installer.nsh
 mac:
   target: dmg
   artifactName: RemoteDesk-${version}-${arch}.${ext}

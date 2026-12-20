@@ -74,7 +74,8 @@
 { "type": "control.mode", "mode": "view-only" | "control" }         // T → S: не выше access, который дал студент
 { "type": "elevation.request" }                                      // T → S: попросить перезапуск с правами админа
 { "type": "elevation.declined" }                                     // S → T: отказ; при согласии — session.end "restarting"
-{ "type": "system.obstacle", "obstacle": "secure-desktop" | "administrator-window" | null } // S → T: ввод не действует
+{ "type": "system.obstacle", "obstacle": "secure-desktop" | "administrator-window" | null, "assisted": false } // S → T
+// assisted: служба RemoteDesk передаёт ввод туда, запрос UAC приходит в обычном видео; окно администратора тогда не шлётся
 { "type": "clipboard.set", "text": "..." }                           // оба направления, до 200 КБ; больше — не отправляется
 { "type": "clipboard.sync", "enabled": true }                         // оба направления: свой переключатель стороны
 ```
@@ -139,6 +140,26 @@
   идёт по тому же соединению.
 - Передачи идут по одной. Файл, который не удалось прочитать, пропускается и попадает в `skipped` (до 50 имён).
 - Коды ошибок: `not-allowed`, `not-found`, `no-access`, `exists`, `in-use`, `no-space`, `invalid-name`, `damaged`, `unknown`.
+
+## 3. Приложение ↔ служба RemoteDesk (Windows, только локально)
+
+Named pipe `\\.\pipe\RemoteDeskService`. Служба передаёт байты между приложением и своим helper без изменений.
+Каждое сообщение: `u32` little-endian — длина остального, затем байт вида и его поля (числа `i32`/`u32` LE).
+Стороны: `apps/desktop/main/service-protocol.ts` и `native/service/src/protocol.rs`.
+
+| Направление | Вид | Поля |
+|-------------|-----|------|
+| приложение → helper | 1 move | `x`, `y` — пиксели виртуального рабочего стола |
+| | 2 button | `u8` кнопка (0–4, как в DOM), `u8` нажата, `x`, `y` |
+| | 3 wheel | `dx`, `dy` (120 — щелчок, плюс — вниз/вправо) |
+| | 4 key | `u8` нажата, затем `KeyboardEvent.code` в UTF-8 (до 32 байт) |
+| | 5 watch | `x`, `y`, `width`, `height` монитора, который видит преподаватель; ширина 0 — ничего |
+| helper → приложение | 1 ready | — |
+| | 2 frame | `u32` ширина, `u32` высота (до 1920), строки BGRA сверху вниз; только пока открыт запрос UAC |
+| | 3 desktop | `u8`: 0 — обычный рабочий стол, 1 — запрос UAC, 2 — другой защищённый (блокировка, Ctrl+Alt+Del) |
+| | 4 stop | — студент нажал хоткей отключения на защищённом рабочем столе; приложение завершает сеанс |
+
+Неизвестный вид пропускается. Длина 0 или больше возможной, а также любое сообщение до `ready` закрывают соединение.
 
 ## Правила эволюции
 

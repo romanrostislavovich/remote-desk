@@ -14,10 +14,15 @@ export type Elevation = z.infer<typeof ElevationSchema>;
 export const ObstacleSchema = z.enum(['secure-desktop', 'administrator-window']);
 export type Obstacle = z.infer<typeof ObstacleSchema>;
 
-/** Student -> teacher: sent whenever it changes. */
+/**
+ * Student -> teacher: sent whenever it changes. `assisted`: the RemoteDesk service on the student's
+ * computer passes the input there, and the picture of a secure desktop comes in the usual video.
+ * An administrator window is then no obstacle and is not reported.
+ */
 export const ObstacleMessageSchema = z.object({
   type: z.literal('system.obstacle'),
   obstacle: ObstacleSchema.nullable(),
+  assisted: z.boolean(),
 });
 
 /** Teacher -> student: please restart the app with administrator rights. */

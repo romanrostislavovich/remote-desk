@@ -12,6 +12,8 @@ const files = [
   ['packages/protocol/package.json', /^( {2}"version": ")([^"]+)/m],
   ['packages/native/Cargo.toml', /^(version = ")([^"]+)/m],
   ['packages/native/Cargo.lock', /(name = "remote-desk-native"\r?\nversion = ")([^"]+)/],
+  ['native/service/Cargo.toml', /^(version = ")([^"]+)/m],
+  ['native/service/Cargo.lock', /(name = "remote-desk-service"\r?\nversion = ")([^"]+)/],
 ];
 
 const check = process.argv[2] === '--check';

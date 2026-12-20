@@ -47,6 +47,19 @@ export interface Capabilities {
   control: boolean;
   missingPermissions: SystemPermission[];
   elevation: Elevation;
+  service: ServiceStatus;
+}
+
+/**
+ * The RemoteDesk service (ADR-0002, stage 2). `unavailable`: not Windows, no addon, or the app is
+ * not installed into Program Files.
+ */
+export type ServiceStatus = 'unavailable' | 'not-installed' | 'stopped' | 'running';
+
+/** What came of installing or removing the service. `declined`: the UAC prompt was refused. */
+export interface ServiceChange {
+  result: 'done' | 'declined' | 'failed';
+  status: ServiceStatus;
 }
 
 /** A newer version of the app. `manual`: only the download page can be opened. */
@@ -82,6 +95,11 @@ export interface Consent {
   access: ControlMode;
   /** Monitors the teacher may see. */
   screenIds: string[];
+  /**
+   * The request said that the teacher can answer Windows prompts (the RemoteDesk service). Without
+   * it the service is not used, even if it runs.
+   */
+  windowsPrompts: boolean;
 }
 
 /** What the student has really given. */
@@ -165,8 +183,15 @@ export type SessionEvent =
   | { type: 'signal'; message: RtcMessage }
   | { type: 'clipboard'; text: string }
   | { type: 'file-activity'; activity: FileActivity }
-  /** Something keeps the teacher's input away, or does not any more. */
-  | { type: 'obstacle'; obstacle: Obstacle | null }
+  /**
+   * Something keeps the teacher's input away, or does not any more. `assisted`: the service
+   * passes the input there and sends pictures of a secure desktop.
+   */
+  | { type: 'obstacle'; obstacle: Obstacle | null; assisted: boolean }
+  /** The service passes the teacher's input in this session, or does not any more. */
+  | { type: 'service'; active: boolean }
+  /** A picture of the secure desktop (JPEG) for the monitor the teacher sees. */
+  | { type: 'secure-frame'; image: Uint8Array }
   | { type: 'ended'; reason: SessionEndReason }
   | { type: 'request-failed'; code: ErrorCode | 'NOT_CONNECTED' };
 
@@ -195,6 +220,8 @@ export interface RemoteDeskApi {
   restartElevated(): Promise<boolean>;
   /** Student: the teacher asks for these rights; brings the window to the student's attention. */
   showElevationRequest(visible: boolean): Promise<void>;
+  /** Student: install or remove the service, after a Windows prompt. Not during a session. */
+  changeService(action: 'install' | 'remove'): Promise<ServiceChange>;
 
   getUpdate(): Promise<UpdateState>;
   onUpdate(listener: (state: UpdateState) => void): Unsubscribe;
@@ -253,6 +280,7 @@ export const IPC = {
   requestPermission: 'app:request-permission',
   restartElevated: 'app:restart-elevated',
   showElevationRequest: 'app:show-elevation-request',
+  changeService: 'app:change-service',
   getUpdate: 'update:get',
   updateChanged: 'update:changed',
   installUpdate: 'update:install',

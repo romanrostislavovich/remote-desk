@@ -4,6 +4,7 @@ import {
   clipboard,
   ipcMain,
   Menu,
+  nativeImage,
   powerMonitor,
   safeStorage,
   screen,
@@ -12,18 +13,27 @@ import {
   type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from 'electron';
+import { connect } from 'node:net';
 import { basename, join } from 'node:path';
 import { z } from 'zod';
 import {
   ControlModeSchema,
   DeviceIdSchema,
   InputEventSchema,
+  type Obstacle,
   OtpSchema,
   RtcMessageSchema,
   ScreenIdSchema,
   SessionEndReasonSchema,
 } from '@remote-desk/protocol';
-import { IPC, type AppInfo, type SessionEvent, type UpdateState } from '../shared/api';
+import {
+  IPC,
+  type AppInfo,
+  type Capabilities,
+  type SessionEvent,
+  type UpdateState,
+} from '../shared/api';
+import type { Rect } from './banner-position';
 import { AddressBook } from './address-book';
 import { ClipboardSync } from './clipboard-sync';
 import { ConnectionManager } from './connection-manager';
@@ -43,9 +53,12 @@ import { registerSharingIpc } from './register-sharing-ipc';
 import { setupPermissions } from './screen-capture';
 import { captureThumbnails, getScreenRect, listScreens } from './screens';
 import { SecretStore } from './secret-store';
+import { ServiceClient } from './service-client';
+import { SERVICE_PIPE } from './service-protocol';
 import { SessionIndicators } from './session-indicators';
 import { SessionManager } from './session-manager';
 import { SettingsStore } from './settings-store';
+import { serviceExecutable, SystemService } from './system-service';
 
 const profile = parseProfile(process.argv);
 if (profile) {
@@ -78,6 +91,7 @@ const WEB_PREFERENCES: Electron.WebPreferences = {
 const ConsentSchema = z.object({
   access: ControlModeSchema,
   screenIds: z.array(ScreenIdSchema).max(32),
+  windowsPrompts: z.boolean(),
 });
 
 const appInfo: AppInfo = { version: app.getVersion(), platform: platform(), profile };
@@ -110,6 +124,8 @@ const QUIT_DELAY_MS = 500;
 
 /** Connecting one monitor fires several events; wait for the last one. */
 const DISPLAYS_SETTLE_MS = 300;
+/** Pictures of a UAC prompt: text has to stay readable. */
+const SECURE_JPEG_QUALITY = 85;
 
 function sendToMainWindow(channel: string, payload: unknown): void {
   if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(channel, payload);
@@ -139,8 +155,43 @@ function start(): void {
   // macOS needs its menu; there the page gets the keys first.
   if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
 
-  const input = new InputController(getNativeInput, (id) =>
-    id === sessions.activeScreenId ? getScreenRect(id) : null,
+  const systemService = new SystemService({
+    native: getNativeSystem,
+    executable: serviceExecutable({
+      platform: process.platform,
+      packaged: app.isPackaged,
+      appExecutable: process.execPath,
+      resources: process.resourcesPath,
+      programFiles: process.env.ProgramW6432 ?? process.env.ProgramFiles,
+    }),
+  });
+  const capabilities = (): Capabilities => getCapabilities(elevation.state, systemService.status);
+  /** Where the service should take pictures of a secure desktop: the monitor the teacher sees. */
+  const watchedRect = (): Rect | null =>
+    sessions.activeScreenId ? getScreenRect(sessions.activeScreenId) : null;
+  const serviceClient = new ServiceClient({
+    connect: () => connect(SERVICE_PIPE),
+    // While the service runs, it alone holds the pipe: nobody else is on the other end.
+    verify: () => systemService.status === 'running',
+    onStop: () => sessions.stop(),
+    onReady: (ready) => {
+      if (ready) serviceClient.watch(watchedRect());
+      input.releaseAll(); // nothing stays pressed on the way it is not used any more
+      sendToMainWindow(IPC.sessionEvent, { type: 'service', active: ready } satisfies SessionEvent);
+      reportObstacle();
+    },
+    onDesktop: () => reportObstacle(),
+    onFrame: ({ width, height, pixels }) => {
+      if (!sessions.captureAllowed) return;
+      const image = nativeImage
+        .createFromBitmap(pixels, { width, height })
+        .toJPEG(SECURE_JPEG_QUALITY);
+      sendToMainWindow(IPC.sessionEvent, { type: 'secure-frame', image } satisfies SessionEvent);
+    },
+  });
+  const input = new InputController(
+    () => (serviceClient.ready ? serviceClient : getNativeInput()),
+    (id) => (id === sessions.activeScreenId ? getScreenRect(id) : null),
   );
   const indicators = new SessionIndicators({
     webPreferences: WEB_PREFERENCES,
@@ -157,23 +208,43 @@ function start(): void {
       setTimeout(() => app.quit(), QUIT_DELAY_MS);
     },
   });
+  let seenObstacle: Obstacle | null = null;
+  /**
+   * With the service, an administrator window is no obstacle and a UAC prompt is shown. The lock
+   * screen stays an obstacle: only the student uses it.
+   */
+  const reportObstacle = (): void => {
+    const ready = serviceClient.ready;
+    const obstacle = ready && seenObstacle === 'administrator-window' ? null : seenObstacle;
+    const assisted = ready && (obstacle !== 'secure-desktop' || serviceClient.promptOpen);
+    input.setObstacle(assisted ? null : obstacle);
+    sendToMainWindow(IPC.sessionEvent, {
+      type: 'obstacle',
+      obstacle,
+      assisted,
+    } satisfies SessionEvent);
+  };
   const obstacles = new ObstacleWatcher(
     () => getNativeSystem()?.inputObstacle() ?? null,
     (obstacle) => {
-      input.setObstacle(obstacle);
-      sendToMainWindow(IPC.sessionEvent, { type: 'obstacle', obstacle } satisfies SessionEvent);
+      seenObstacle = obstacle;
+      reportObstacle();
     },
   );
   const otp = new OneTimePassword((value) => sendToMainWindow(IPC.otpChanged, value));
   const sessions: SessionManager = new SessionManager({
     send: (message) => connection.send(message),
     emit: (event) => {
-      if (event.type === 'ended') obstacles.stop();
+      if (event.type === 'ended') {
+        obstacles.stop();
+        serviceClient.close();
+      }
+      if (event.type === 'screens') serviceClient.watch(watchedRect());
       sendToMainWindow(IPC.sessionEvent, event);
     },
     indicators,
     setAttention,
-    canControl: () => getCapabilities(elevation.state).control,
+    canControl: () => capabilities().control,
     releaseInput: () => input.reset(),
     sharingEnded: () => void files.closeAll(),
     otp,
@@ -240,11 +311,26 @@ function start(): void {
   screen.on('display-removed', displaysChanged);
   screen.on('display-metrics-changed', displaysChanged);
   const handle = registerIpc(connection, sessions, indicators, input, files, clipboardSync);
-  handle(IPC.getCapabilities, () => getCapabilities(elevation.state));
+  handle(IPC.getCapabilities, capabilities);
   handle(IPC.respondToSession, async (consent) => {
-    const grant = await sessions.respond(ConsentSchema.nullable().parse(consent));
+    const answer = ConsentSchema.nullable().parse(consent);
+    const grant = await sessions.respond(answer);
     if (grant) obstacles.start();
+    // The consent request said so only if the service was running (student-home.html).
+    // Only if the student was told: the service could have started after the request was shown.
+    if (
+      grant &&
+      answer?.windowsPrompts &&
+      sessions.inputAllowed &&
+      systemService.status === 'running'
+    )
+      serviceClient.open();
     return grant;
+  });
+  handle(IPC.changeService, async (action) => {
+    const parsed = z.enum(['install', 'remove']).parse(action);
+    if (sessions.busy) return { result: 'failed', status: systemService.status };
+    return systemService.change(parsed);
   });
   handle(IPC.restartElevated, () => elevation.restart());
   handle(IPC.showElevationRequest, (visible) => {

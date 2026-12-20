@@ -12,6 +12,7 @@ import { AdministratorRights } from './administrator-rights';
 import { FileActivityList } from './file-activity-list';
 import { MacPermissions } from './mac-permissions';
 import { StudentSession } from './student-session.service';
+import { WindowsService } from './windows-service';
 
 @Component({
   selector: 'rd-student-home',
@@ -23,6 +24,7 @@ import { StudentSession } from './student-session.service';
     ConnectionSettings,
     MacPermissions,
     AdministratorRights,
+    WindowsService,
     FileActivityList,
   ],
   templateUrl: './student-home.html',

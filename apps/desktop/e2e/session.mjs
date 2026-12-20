@@ -250,7 +250,9 @@ async function checkPassword({ student, s, t, deviceId, password, ended }) {
   await s.hasText('Anna is connecting: waiting for the password');
   assert.equal(await s.eval(`document.body.innerText.includes('wants to connect')`), false);
   assert.equal(
-    await s.eval(`remoteDesk.respondToSession({ access: 'control', screenIds: [] })`),
+    await s.eval(
+      `remoteDesk.respondToSession({ access: 'control', screenIds: [], windowsPrompts: false })`,
+    ),
     null,
   );
   assert.equal(await student.overlays(), 0);

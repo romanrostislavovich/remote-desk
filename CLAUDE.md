@@ -52,6 +52,9 @@ bash infra/check-turn.sh                         # production coturn config; Lin
   others on: the new instance has administrator rights. `--fake-input` also fakes this; `--fake-elevated` looks elevated.
 - `e2e/update.mjs` installs, updates and removes the app in Program Files: only in CI, never on a developer's computer.
 - Updates: `main/updater.ts`, only after a click. Publishing a GitHub release offers it to every installed app.
+- The RemoteDesk service (`native/service`, ADR-0002 stage 2) runs as SYSTEM: it accepts only the `RemoteDesk.exe`
+  installed next to it and installs only from Program Files. Its helper passes input to UAC prompts, never to the lock
+  screen. The app talks to it in `main/service-client.ts` (pipe protocol in docs/04-protocol.md).
 - `--force-relay` allows only TURN connections. The e2e has its own small TURN server (`e2e/turn-server.mjs`).
 - Smart App Control on the dev machine blocks unsigned binaries (cargo build scripts, .node): do not try to
   bypass it; use CI or ask the user.
