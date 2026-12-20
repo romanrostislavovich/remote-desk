@@ -18,7 +18,14 @@ export interface ServiceFrame {
 export interface ServiceClientOptions {
   /** A new connection to the service's pipe. */
   connect: () => Duplex;
+  /**
+   * Asked once the other end is ready, before any input goes there: false if the RemoteDesk
+   * service is not running, so the pipe could belong to another program.
+   */
+  verify: () => boolean;
   onReady: (ready: boolean) => void;
+  /** The student pressed the disconnect hotkey on a secure desktop, where the app cannot see it. */
+  onStop: () => void;
   /** The input desktop has changed; see `promptOpen`. */
   onDesktop: () => void;
   onFrame: (frame: ServiceFrame) => void;
@@ -56,7 +63,12 @@ export class ServiceClient implements NativeInput {
         for (const message of reader.push(chunk)) {
           if (this.socket !== socket) return;
           if (message.type === 'ready') {
+            if (!this.options.verify()) throw new Error('The RemoteDesk service is not running');
             this.setReady(true);
+          } else if (!this.isReady) {
+            throw new Error('A message before ready');
+          } else if (message.type === 'stop') {
+            this.options.onStop();
           } else if (message.type === 'desktop') {
             this.desktop = message.desktop;
             this.options.onDesktop();

@@ -95,6 +95,11 @@ export interface Consent {
   access: ControlMode;
   /** Monitors the teacher may see. */
   screenIds: string[];
+  /**
+   * The request said that the teacher can answer Windows prompts (the RemoteDesk service). Without
+   * it the service is not used, even if it runs.
+   */
+  windowsPrompts: boolean;
 }
 
 /** What the student has really given. */

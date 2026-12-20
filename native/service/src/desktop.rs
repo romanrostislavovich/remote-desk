@@ -6,9 +6,6 @@ use std::mem::size_of;
 use std::path::PathBuf;
 
 use windows::Win32::Foundation::{GENERIC_ALL, HANDLE};
-use windows::Win32::System::Diagnostics::ToolHelp::{
-    CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
-};
 use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows::Win32::System::StationsAndDesktops::{
     CloseDesktop, DESKTOP_ACCESS_FLAGS, DESKTOP_CONTROL_FLAGS, GetUserObjectInformationW, HDESK,
@@ -17,7 +14,9 @@ use windows::Win32::System::StationsAndDesktops::{
 use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
 use windows::Win32::System::Threading::GetCurrentProcessId;
 
-use crate::service::{process_image, same_path};
+use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+
+use crate::security::{Process, SYSTEM, same_path};
 
 /// Keeps the calling thread on the desktop that gets the input. A thread with windows or hooks
 /// cannot change its desktop: the helper's threads have none.
@@ -63,42 +62,56 @@ impl DesktopFollower {
     }
 }
 
-/// Whether a UAC prompt is open: `consent.exe` of Windows draws it. The lock screen and the
-/// Ctrl+Alt+Del screen are secure desktops too, but they are the student's own (ADR-0002).
-pub fn uac_prompt_open() -> bool {
+/// Tells a UAC prompt from the other secure desktops: the lock screen and the Ctrl+Alt+Del
+/// screen are the student's own (ADR-0002). Windows draws the prompt with `consent.exe` from
+/// System32, running as SYSTEM; any user can start that file too, but only as themselves.
+#[derive(Default)]
+pub struct PromptCheck {
+    /// The prompt last seen in front: kept open, so its id cannot pass to another process.
+    known: Option<(u32, Process)>,
+}
+
+impl PromptCheck {
+    /// Whether a UAC prompt is in front of the input desktop. Only on a thread on that desktop.
+    pub fn in_front(&mut self) -> bool {
+        // SAFETY: plain queries.
+        let id = unsafe {
+            let window = GetForegroundWindow();
+            if window.is_invalid() {
+                return false;
+            }
+            let mut id = 0;
+            GetWindowThreadProcessId(window, Some(&mut id));
+            id
+        };
+        if let Some((known, process)) = &self.known
+            && *known == id
+            && process.running()
+        {
+            return true;
+        }
+        self.known = Process::open(id)
+            .filter(is_uac_prompt)
+            .map(|process| (id, process));
+        self.known.is_some()
+    }
+}
+
+fn is_uac_prompt(process: &Process) -> bool {
     let Some(consent) = system_directory().map(|dir| dir.join("consent.exe")) else {
         return false;
     };
-    let session = session_of(
+    let own_session = session_of(
         // SAFETY: plain query.
         unsafe { GetCurrentProcessId() },
     );
-    // SAFETY: the snapshot is closed by `Owned`; `entry` has its size set.
-    unsafe {
-        let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
-            return false;
-        };
-        let snapshot = crate::handle::Owned(snapshot);
-        let mut entry = PROCESSENTRY32W {
-            dwSize: size_of::<PROCESSENTRY32W>() as u32,
-            ..Default::default()
-        };
-        let mut next = Process32FirstW(snapshot.0, &mut entry);
-        while next.is_ok() {
-            let length = entry.szExeFile.iter().position(|&c| c == 0).unwrap_or(260);
-            let name = String::from_utf16_lossy(&entry.szExeFile[..length]);
-            // Any program may have this name; only the one in System32 is Windows'.
-            if name.eq_ignore_ascii_case("consent.exe")
-                && session.is_some()
-                && session_of(entry.th32ProcessID) == session
-                && process_image(entry.th32ProcessID).is_some_and(|path| same_path(&path, &consent))
-            {
-                return true;
-            }
-            next = Process32NextW(snapshot.0, &mut entry);
-        }
-        false
-    }
+    process
+        .image()
+        .is_some_and(|image| same_path(&image, &consent))
+        && process
+            .identity()
+            .is_some_and(|(user, session)| user == SYSTEM && Some(session) == own_session)
+        && process.running()
 }
 
 fn system_directory() -> Option<PathBuf> {

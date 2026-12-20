@@ -91,6 +91,7 @@ const WEB_PREFERENCES: Electron.WebPreferences = {
 const ConsentSchema = z.object({
   access: ControlModeSchema,
   screenIds: z.array(ScreenIdSchema).max(32),
+  windowsPrompts: z.boolean(),
 });
 
 const appInfo: AppInfo = { version: app.getVersion(), platform: platform(), profile };
@@ -170,6 +171,9 @@ function start(): void {
     sessions.activeScreenId ? getScreenRect(sessions.activeScreenId) : null;
   const serviceClient = new ServiceClient({
     connect: () => connect(SERVICE_PIPE),
+    // While the service runs, it alone holds the pipe: nobody else is on the other end.
+    verify: () => systemService.status === 'running',
+    onStop: () => sessions.stop(),
     onReady: (ready) => {
       if (ready) serviceClient.watch(watchedRect());
       input.releaseAll(); // nothing stays pressed on the way it is not used any more
@@ -309,10 +313,18 @@ function start(): void {
   const handle = registerIpc(connection, sessions, indicators, input, files, clipboardSync);
   handle(IPC.getCapabilities, capabilities);
   handle(IPC.respondToSession, async (consent) => {
-    const grant = await sessions.respond(ConsentSchema.nullable().parse(consent));
+    const answer = ConsentSchema.nullable().parse(consent);
+    const grant = await sessions.respond(answer);
     if (grant) obstacles.start();
     // The consent request said so only if the service was running (student-home.html).
-    if (grant && sessions.inputAllowed && systemService.status === 'running') serviceClient.open();
+    // Only if the student was told: the service could have started after the request was shown.
+    if (
+      grant &&
+      answer?.windowsPrompts &&
+      sessions.inputAllowed &&
+      systemService.status === 'running'
+    )
+      serviceClient.open();
     return grant;
   });
   handle(IPC.changeService, async (action) => {

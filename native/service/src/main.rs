@@ -33,6 +33,8 @@ mod keymap;
 #[cfg(windows)]
 mod pipe;
 #[cfg(windows)]
+mod security;
+#[cfg(windows)]
 mod service;
 
 /// Name of the service in Windows.

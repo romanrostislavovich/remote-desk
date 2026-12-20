@@ -40,7 +40,7 @@
     "otpRenew": "New password",
     "connecting": "{{name}} is connecting: waiting for the password.",
     "controlAdministrator": "with administrator rights: change Windows settings, install programs and change files of other users.",
-    "controlWindowsPrompts": "answer Windows prompts (UAC) for you and work in administrator windows: the RemoteDesk service is installed on this computer.",
+    "controlWindowsPrompts": "answer Windows prompts (UAC) for you and work in administrator windows. This gives the teacher administrator rights on this computer. The disconnect hotkey works in the prompts too.",
     "serviceActive": "The RemoteDesk service passes the teacher's mouse and keyboard, also to Windows prompts (UAC) and administrator windows."
   },
   "teacher": {

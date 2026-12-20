@@ -1,15 +1,15 @@
 //! Runs as SYSTEM in the student's session while the app is connected: applies the teacher's input
 //! on the usual desktop and on a UAC prompt, and sends pictures of the prompt. The lock screen and
-//! the Ctrl+Alt+Del screen get neither. Commands come on stdin and pictures go to stdout, both
+//! the Ctrl+Alt+Del screen get neither. On every secure desktop it watches for the student's
+//! disconnect hotkey. Commands come on stdin and pictures go to stdout, both
 //! connected to the app by the service. The end of stdin ends the helper, after it has released
 //! everything the teacher held down.
 
 use std::collections::HashSet;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
-use std::io::{self, Write};
+use std::io;
 use std::process::ExitCode;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -17,18 +17,25 @@ use std::time::Duration;
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
 };
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, VIRTUAL_KEY, VK_CONTROL, VK_F12, VK_MENU, VK_SHIFT,
+};
 
 use crate::capture::capture;
-use crate::desktop::{DesktopFollower, uac_prompt_open};
+use crate::desktop::{DesktopFollower, PromptCheck};
 use crate::inject::imp;
 use crate::keymap;
 use crate::protocol::{
-    Command, Desktop, Rect, read_command, write_desktop, write_frame, write_ready,
+    Command, Desktop, Rect, read_command, write_desktop, write_frame, write_ready, write_stop,
 };
 
 /// How often the secure desktop is looked at, and photographed while it is there.
 const SECURE_INTERVAL: Duration = Duration::from_millis(200);
 const USUAL_INTERVAL: Duration = Duration::from_millis(300);
+/// The hotkey is looked for this often on a secure desktop: a press is short.
+const HOTKEY_INTERVAL: Duration = Duration::from_millis(40);
+/// The app's disconnect hotkeys are Ctrl+Alt+Shift and one of these (session-indicators.ts).
+const HOTKEY_KEYS: [VIRTUAL_KEY; 3] = [VIRTUAL_KEY(b'Q' as u16), VIRTUAL_KEY(b'X' as u16), VK_F12];
 
 type Watched = Arc<Mutex<Option<Rect>>>;
 
@@ -36,21 +43,16 @@ pub fn run() -> ExitCode {
     // Physical pixels everywhere, like the app's addon.
     // SAFETY: plain call before any window or thread.
     let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
-    let mut output = io::stdout().lock();
-    if write_ready(&mut output).is_err() {
+    if write_ready(&mut io::stdout().lock()).is_err() {
         return ExitCode::FAILURE;
     }
-    drop(output);
 
     let watched = Watched::default();
-    let prompt = Arc::new(AtomicBool::new(false));
-    let (pictures, prompt_seen) = (Arc::clone(&watched), Arc::clone(&prompt));
-    thread::spawn(move || watch_desktop(&pictures, &prompt_seen, &mut io::stdout()));
+    let pictures = Arc::clone(&watched);
+    thread::spawn(move || watch_desktop(&pictures));
+    thread::spawn(watch_hotkey);
 
-    let mut input = Input {
-        prompt,
-        ..Input::default()
-    };
+    let mut input = Input::default();
     let mut commands = io::stdin().lock();
     // Unknown commands are skipped; the end of the stream or a broken one ends the helper.
     while let Ok(Some(command)) = read_command(&mut commands) {
@@ -64,23 +66,29 @@ pub fn run() -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// Moves the calling thread to the input desktop and tells what it is. If that fails, the thread
+/// may still be on another desktop, so it counts as one that gets nothing.
+fn current_desktop(follower: &mut DesktopFollower, prompt: &mut PromptCheck) -> Desktop {
+    match follower.follow() {
+        Ok(false) => Desktop::Usual,
+        Ok(true) if prompt.in_front() => Desktop::UacPrompt,
+        _ => Desktop::OtherSecure,
+    }
+}
+
 /// Tells the app what the input desktop is, and sends pictures of the monitor the teacher sees
 /// while it is a UAC prompt. Only when the picture has changed: the prompt is still most of the time.
-fn watch_desktop(watched: &Watched, prompt: &AtomicBool, output: &mut impl Write) {
+fn watch_desktop(watched: &Watched) {
     let mut follower = DesktopFollower::default();
+    let mut prompt = PromptCheck::default();
     let mut reported = None;
     let mut last = None;
     loop {
-        let secure = follower.follow().unwrap_or(false);
-        let desktop = match secure {
-            false => Desktop::Usual,
-            true if uac_prompt_open() => Desktop::UacPrompt,
-            true => Desktop::OtherSecure,
-        };
-        prompt.store(desktop == Desktop::UacPrompt, Ordering::Relaxed);
+        // Looked at right before the picture is taken.
+        let desktop = current_desktop(&mut follower, &mut prompt);
         if reported != Some(desktop) {
             reported = Some(desktop);
-            if write_desktop(output, desktop).is_err() {
+            if write_desktop(&mut io::stdout().lock(), desktop).is_err() {
                 return; // the app is gone, and the helper will end
             }
         }
@@ -93,52 +101,73 @@ fn watch_desktop(watched: &Watched, prompt: &AtomicBool, output: &mut impl Write
                     let hash = hasher.finish();
                     if last != Some(hash) {
                         last = Some(hash);
-                        if write_frame(output, width, height, &pixels).is_err() {
+                        let mut output = io::stdout().lock();
+                        if write_frame(&mut output, width, height, &pixels).is_err() {
                             return; // the app is gone, and the helper will end
                         }
                     }
                 }
             }
-            // The next secure desktop sends its first picture even if it looks the same.
+            // The next prompt sends its first picture even if it looks the same.
             _ => last = None,
         }
-        thread::sleep(if secure {
+        thread::sleep(if desktop == Desktop::Usual {
+            USUAL_INTERVAL
+        } else {
             SECURE_INTERVAL
+        });
+    }
+}
+
+/// The app's hotkey does not work on a secure desktop: there the helper looks for it and tells
+/// the app, which ends the session. A press by the teacher ends it too, which does no harm.
+fn watch_hotkey() {
+    let mut follower = DesktopFollower::default();
+    let mut held = false;
+    loop {
+        let secure = follower.follow().unwrap_or(false);
+        let pressed = secure && hotkey_pressed();
+        if pressed && !held && write_stop(&mut io::stdout().lock()).is_err() {
+            return; // the app is gone, and the helper will end
+        }
+        held = pressed;
+        thread::sleep(if secure {
+            HOTKEY_INTERVAL
         } else {
             USUAL_INTERVAL
         });
     }
 }
 
-/// The teacher's input, applied on the desktop that gets it. Errors are ignored: Windows may
-/// refuse input for a moment, and the session must go on.
+fn hotkey_pressed() -> bool {
+    // SAFETY: plain query of the keyboard of the thread's desktop.
+    let down = |key: VIRTUAL_KEY| unsafe { GetAsyncKeyState(i32::from(key.0)) } < 0;
+    down(VK_CONTROL) && down(VK_MENU) && down(VK_SHIFT) && HOTKEY_KEYS.into_iter().any(down)
+}
+
+/// The teacher's input, applied on the usual desktop and in a UAC prompt. Another secure desktop
+/// gets only the release of what the teacher holds. Errors are ignored: Windows may refuse input
+/// for a moment, and the session must go on.
 #[derive(Default)]
 struct Input {
     desktop: DesktopFollower,
-    /// A UAC prompt is open; another secure desktop gets nothing but releases.
-    prompt: Arc<AtomicBool>,
+    prompt: PromptCheck,
     keys: HashSet<String>,
     buttons: HashSet<u8>,
-    position: (i32, i32),
 }
 
 impl Input {
     fn apply(&mut self, command: Command) {
-        let secure = self.desktop.follow().unwrap_or(false);
-        let release = matches!(
-            command,
-            Command::Button { down: false, .. } | Command::Key { down: false, .. }
-        );
-        if secure && !release && !self.prompt.load(Ordering::Relaxed) {
+        // Looked at before every command: the desktop may have changed since the last one.
+        if current_desktop(&mut self.desktop, &mut self.prompt) == Desktop::OtherSecure {
+            self.release_only(command);
             return;
         }
         match command {
             Command::Move { x, y } => {
-                self.position = (x, y);
                 let _ = imp::pointer_move(x, y);
             }
             Command::Button { button, down, x, y } => {
-                self.position = (x, y);
                 if down {
                     self.buttons.insert(button);
                 } else {
@@ -164,6 +193,25 @@ impl Input {
         }
     }
 
+    /// Releases a key or button the teacher holds, without moving the pointer.
+    fn release_only(&mut self, command: Command) {
+        match command {
+            Command::Button {
+                button,
+                down: false,
+                ..
+            } if self.buttons.remove(&button) => {
+                let _ = imp::pointer_button_at(u32::from(button), false, None);
+            }
+            Command::Key { code, down: false } if self.keys.remove(&code) => {
+                if let Some(key) = keymap::find(&code) {
+                    let _ = imp::key(key, false);
+                }
+            }
+            _ => {}
+        }
+    }
+
     fn release_all(&mut self) {
         let _ = self.desktop.follow();
         for code in self.keys.drain() {
@@ -171,9 +219,8 @@ impl Input {
                 let _ = imp::key(key, false);
             }
         }
-        let (x, y) = self.position;
         for button in self.buttons.drain() {
-            let _ = imp::pointer_button(u32::from(button), false, x, y);
+            let _ = imp::pointer_button_at(u32::from(button), false, None);
         }
     }
 }

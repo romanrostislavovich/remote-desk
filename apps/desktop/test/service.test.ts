@@ -69,20 +69,23 @@ describe('service protocol', () => {
 });
 
 describe('ServiceClient', () => {
-  function setup() {
+  function setup(serviceRunning = true) {
     const socket = new PassThrough();
     const written: Buffer[] = [];
     socket.write = ((chunk: Buffer) => written.push(chunk) > 0) as typeof socket.write;
     const onReady = vi.fn();
     const onDesktop = vi.fn();
+    const onStop = vi.fn();
     const frames: ServiceFrame[] = [];
     const client = new ServiceClient({
       connect: () => socket,
+      verify: () => serviceRunning,
       onReady,
+      onStop,
       onDesktop,
       onFrame: (frame) => frames.push(frame),
     });
-    return { socket, written, onReady, onDesktop, frames, client };
+    return { socket, written, onReady, onDesktop, onStop, frames, client };
   }
 
   it('sends input only once the helper is ready', () => {
@@ -123,6 +126,32 @@ describe('ServiceClient', () => {
     socket.emit('data', message(3, Buffer.from([1])));
     socket.emit('close');
     expect(client.promptOpen).toBe(false);
+  });
+
+  it('ends the session when the student presses the hotkey on a secure desktop', () => {
+    const { socket, onStop, client } = setup();
+    client.open();
+    socket.emit('data', Buffer.concat([READY, message(4, Buffer.alloc(0))]));
+    expect(onStop).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not use a pipe while the service is not running: it may be another program', () => {
+    const { socket, onReady, client } = setup(false);
+    const destroy = vi.spyOn(socket, 'destroy');
+    client.open();
+    socket.emit('data', READY);
+    expect(destroy).toHaveBeenCalled();
+    expect(onReady).not.toHaveBeenCalledWith(true);
+    expect(() => client.pointerMove(1, 2)).toThrow();
+  });
+
+  it('accepts nothing before ready', () => {
+    const { socket, frames, client } = setup();
+    const destroy = vi.spyOn(socket, 'destroy');
+    client.open();
+    socket.emit('data', frame(2, 2));
+    expect(destroy).toHaveBeenCalled();
+    expect(frames).toHaveLength(0);
   });
 
   it('drops a connection that sends something broken', () => {

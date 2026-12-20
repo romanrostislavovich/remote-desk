@@ -17,7 +17,8 @@ use windows::Win32::Storage::FileSystem::{
 use windows::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
 use windows::Win32::System::Pipes::{
     ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, GetNamedPipeClientProcessId,
-    PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT,
+    GetNamedPipeClientSessionId, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE,
+    PIPE_WAIT,
 };
 use windows::Win32::System::Threading::{INFINITE, WaitForMultipleObjects};
 use windows::core::{HSTRING, w};
@@ -116,6 +117,14 @@ impl PipeServer {
         let mut id = 0;
         // SAFETY: `id` is a valid place for the result.
         unsafe { GetNamedPipeClientProcessId(self.handle.0, &mut id) }?;
+        Ok(id)
+    }
+
+    /// The session the client connected from: known to the pipe itself, not looked up by id.
+    pub fn client_session_id(&self) -> windows::core::Result<u32> {
+        let mut id = 0;
+        // SAFETY: `id` is a valid place for the result.
+        unsafe { GetNamedPipeClientSessionId(self.handle.0, &mut id) }?;
         Ok(id)
     }
 

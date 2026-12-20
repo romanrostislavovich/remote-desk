@@ -15,6 +15,7 @@ use windows_service::service::{
 use windows_service::service_manager::{ServiceManager, ServiceManagerAccess};
 
 use crate::SERVICE_NAME;
+use crate::security::{only_administrators_can_change, same_path};
 use crate::service::app_path;
 
 pub const FAILED: u8 = 1;
@@ -45,10 +46,35 @@ pub fn uninstall() -> ExitCode {
     }
 }
 
-fn is_protected(exe: &Path) -> bool {
+/// In Program Files, next to the app, and only administrators can change these files and the
+/// folders up to Program Files.
+pub fn is_protected(exe: &Path) -> bool {
     let Some(program_files) = program_files() else {
         return false;
     };
+    let Some(app) = app_path(exe) else {
+        return false;
+    };
+    in_program_files(exe, &program_files)
+        && app.is_file()
+        && only_administrators_can_change(&protected_paths(exe, &app, &program_files))
+}
+
+/// The two programs and every folder from theirs up to Program Files.
+fn protected_paths(exe: &Path, app: &Path, program_files: &Path) -> Vec<PathBuf> {
+    let mut paths = vec![exe.to_path_buf(), app.to_path_buf()];
+    let mut folder = exe.parent();
+    while let Some(dir) = folder {
+        paths.push(dir.to_path_buf());
+        if same_path(dir, program_files) {
+            break;
+        }
+        folder = dir.parent();
+    }
+    paths
+}
+
+fn in_program_files(exe: &Path, program_files: &Path) -> bool {
     let exe = exe.to_string_lossy().to_lowercase();
     let folder = format!(
         "{}\\",
@@ -57,9 +83,7 @@ fn is_protected(exe: &Path) -> bool {
             .trim_end_matches('\\')
             .to_lowercase()
     );
-    exe.starts_with(&folder)
-        && !exe.contains("\\..\\")
-        && app_path(Path::new(&exe)).is_some_and(|app| app.is_file())
+    exe.starts_with(&folder) && !exe.contains("\\..\\")
 }
 
 fn program_files() -> Option<PathBuf> {

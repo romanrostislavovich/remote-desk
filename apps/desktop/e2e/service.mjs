@@ -5,7 +5,7 @@
 //   node e2e/service.mjs --app=<teacher's app> <folder with the installer>
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdtempSync, readdirSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Stand, until } from './harness.mjs';
@@ -48,6 +48,21 @@ assert.equal(spawnSync(copy, ['install']).status, 2);
 assert.equal(serviceState(), 'not-installed');
 step('a copy outside Program Files refuses to install itself');
 
+// Some programs make folders in Program Files that every user can change.
+const weak = 'C:\\Program Files\\RemoteDeskWeak';
+mkdirSync(join(weak, 'resources', 'service'), { recursive: true });
+try {
+  copyFileSync(exe, join(weak, 'RemoteDesk.exe'));
+  const weakService = join(weak, 'resources', 'service', 'remote-desk-service.exe');
+  copyFileSync(serviceExe, weakService);
+  execFileSync('icacls', [weak, '/grant', '*S-1-5-32-545:(OI)(CI)M']);
+  assert.equal(spawnSync(weakService, ['install']).status, 2);
+  assert.equal(serviceState(), 'not-installed');
+} finally {
+  rmSync(weak, { recursive: true, force: true });
+}
+step('a copy in a folder of Program Files that users can change refuses too');
+
 const stand = new Stand();
 let failed = false;
 try {
@@ -65,6 +80,12 @@ try {
   await s.hasText('Installed and running.');
   assert.equal(serviceState(), 'running');
   assert.equal(servicePrograms(), 1);
+  const config = execFileSync('sc.exe', ['qc', 'RemoteDeskService'], { encoding: 'utf8' });
+  assert.match(
+    config,
+    /BINARY_PATH_NAME\s*:\s*"C:\\Program Files\\RemoteDesk\\[^"]+\.exe" service/i,
+  );
+  assert.match(config, /LocalSystem/);
   step('the student installs the service with a button');
 
   await s.fill('serverUrl', `ws://127.0.0.1:${PORT}`);

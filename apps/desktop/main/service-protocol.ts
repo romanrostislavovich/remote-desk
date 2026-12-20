@@ -27,7 +27,9 @@ export type ServiceMessage =
   | { type: 'ready' }
   /** BGRA rows from the top. */
   | { type: 'frame'; width: number; height: number; pixels: Buffer }
-  | { type: 'desktop'; desktop: ServiceDesktop };
+  | { type: 'desktop'; desktop: ServiceDesktop }
+  /** The student pressed the disconnect hotkey on a secure desktop. */
+  | { type: 'stop' };
 
 const MOVE = 1;
 const BUTTON = 2;
@@ -38,6 +40,7 @@ const WATCH = 5;
 const READY = 1;
 const FRAME = 2;
 const DESKTOP = 3;
+const STOP = 4;
 
 /** Longest side of a picture (native/service/src/capture.rs). */
 export const MAX_SIDE = 1920;
@@ -135,6 +138,8 @@ function parseMessage(body: Buffer): ServiceMessage | null {
         body.length === 9 + width * height * 4;
       return valid ? { type: 'frame', width, height, pixels: body.subarray(9) } : null;
     }
+    case STOP:
+      return body.length === 1 ? { type: 'stop' } : null;
     case DESKTOP: {
       const desktop = body.length === 2 ? DESKTOPS[body[1] ?? -1] : undefined;
       return desktop ? { type: 'desktop', desktop } : null;

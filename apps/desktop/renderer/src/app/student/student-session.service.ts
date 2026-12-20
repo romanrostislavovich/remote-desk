@@ -107,7 +107,9 @@ export class StudentSession {
     const { elevation } = await this.api.getCapabilities();
 
     // Resolves once the frame, the banner and the hotkey are in place.
-    const grant = await this.api.respondToSession({ access: requested, screenIds });
+    // What the request showed, not what is true now: main uses the service only if it was shown.
+    const windowsPrompts = this.capabilities.value()?.service === 'running';
+    const grant = await this.api.respondToSession({ access: requested, screenIds, windowsPrompts });
     if (!grant || this.current().phase !== 'starting') return;
     this.setScreens(grant);
     this.auth = {
@@ -374,6 +376,7 @@ export class StudentSession {
         break;
       }
       case 'consent':
+        this.capabilities.reload(); // the service may have started or stopped since
         this.current.update(({ teacherName }) => ({
           ...IDLE,
           phase: 'incoming',

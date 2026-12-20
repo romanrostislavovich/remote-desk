@@ -56,6 +56,8 @@ const READY: u8 = 1;
 const FRAME: u8 = 2;
 /// Helper -> app: what the input desktop is now (u8, `Desktop`).
 const DESKTOP: u8 = 3;
+/// Helper -> app: the student pressed the disconnect hotkey on a secure desktop.
+const STOP: u8 = 4;
 
 /// The desktop that gets the input.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -147,6 +149,12 @@ pub fn read_command(input: &mut impl Read) -> io::Result<Option<Option<Command>>
 pub fn write_ready(output: &mut impl Write) -> io::Result<()> {
     output.write_all(&1u32.to_le_bytes())?;
     output.write_all(&[READY])?;
+    output.flush()
+}
+
+pub fn write_stop(output: &mut impl Write) -> io::Result<()> {
+    output.write_all(&1u32.to_le_bytes())?;
+    output.write_all(&[STOP])?;
     output.flush()
 }
 
@@ -255,9 +263,11 @@ mod tests {
         write_ready(&mut out).unwrap();
         write_frame(&mut out, 2, 1, &[1, 2, 3, 255, 4, 5, 6, 255]).unwrap();
         write_desktop(&mut out, Desktop::OtherSecure).unwrap();
+        write_stop(&mut out).unwrap();
         assert_eq!(&out[..5], &[1, 0, 0, 0, READY]);
         assert_eq!(&out[5..10], &[17, 0, 0, 0, FRAME]);
         assert_eq!(&out[10..18], &[2, 0, 0, 0, 1, 0, 0, 0]);
-        assert_eq!(&out[26..], &[2, 0, 0, 0, DESKTOP, 2]);
+        assert_eq!(&out[26..32], &[2, 0, 0, 0, DESKTOP, 2]);
+        assert_eq!(&out[32..], &[1, 0, 0, 0, STOP]);
     }
 }

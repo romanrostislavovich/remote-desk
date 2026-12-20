@@ -76,6 +76,15 @@ pub mod imp {
     }
 
     pub fn pointer_button(button: u32, down: bool, x: i32, y: i32) -> Result<(), String> {
+        pointer_button_at(button, down, Some((x, y)))
+    }
+
+    /// `at`: where to move first; `None` presses or releases where the pointer is.
+    pub fn pointer_button_at(
+        button: u32,
+        down: bool,
+        at: Option<(i32, i32)>,
+    ) -> Result<(), String> {
         // SendInput works with physical buttons, the teacher sends logical ones.
         // SAFETY: plain query without side effects.
         let swapped = unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0;
@@ -96,7 +105,11 @@ pub mod imp {
             (_, true) => (MOUSEEVENTF_XDOWN, XBUTTON2),
             (_, false) => (MOUSEEVENTF_XUP, XBUTTON2),
         };
-        send(&[move_to(x, y), mouse(flags, 0, 0, i32::from(data))])
+        let press = mouse(flags, 0, 0, i32::from(data));
+        match at {
+            Some((x, y)) => send(&[move_to(x, y), press]),
+            None => send(&[press]),
+        }
     }
 
     pub fn wheel(dx: i32, dy: i32) -> Result<(), String> {

@@ -6,22 +6,30 @@ use std::fs::File;
 use std::io::{Read, Write};
 use std::os::windows::io::FromRawHandle;
 use std::path::{Path, PathBuf};
+use std::ptr;
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
-use windows::Win32::Foundation::{HANDLE, HANDLE_FLAG_INHERIT, HANDLE_FLAGS, SetHandleInformation};
+use windows::Win32::Foundation::{
+    HANDLE, HANDLE_FLAG_INHERIT, HANDLE_FLAGS, SetHandleInformation, WAIT_OBJECT_0,
+};
 use windows::Win32::Security::{
-    DuplicateTokenEx, SECURITY_ATTRIBUTES, SecurityImpersonation, SetTokenInformation,
-    TOKEN_ADJUST_DEFAULT, TOKEN_ADJUST_SESSIONID, TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE,
-    TOKEN_QUERY, TokenPrimary, TokenSessionId,
+    CreateRestrictedToken, DISABLE_MAX_PRIVILEGE, DuplicateTokenEx, SECURITY_ATTRIBUTES,
+    SecurityImpersonation, SetTokenInformation, TOKEN_ADJUST_DEFAULT, TOKEN_ADJUST_SESSIONID,
+    TOKEN_ALL_ACCESS, TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE, TOKEN_QUERY, TokenPrimary,
+    TokenSessionId,
+};
+use windows::Win32::System::JobObjects::{
+    AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_ACTIVE_PROCESS,
+    JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+    JobObjectExtendedLimitInformation, SetInformationJobObject,
 };
 use windows::Win32::System::Pipes::CreatePipe;
-use windows::Win32::System::RemoteDesktop::{ProcessIdToSessionId, WTSGetActiveConsoleSessionId};
+use windows::Win32::System::RemoteDesktop::WTSGetActiveConsoleSessionId;
 use windows::Win32::System::Threading::{
-    CREATE_NO_WINDOW, CreateProcessAsUserW, GetCurrentProcess, OpenProcess, OpenProcessToken,
-    PROCESS_INFORMATION, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
-    QueryFullProcessImageNameW, STARTF_USESTDHANDLES, STARTUPINFOW, TerminateProcess,
+    CREATE_NO_WINDOW, CREATE_SUSPENDED, CreateProcessAsUserW, GetCurrentProcess, OpenProcessToken,
+    PROCESS_INFORMATION, ResumeThread, STARTF_USESTDHANDLES, STARTUPINFOW, TerminateProcess,
     WaitForSingleObject,
 };
 use windows::core::{HSTRING, PWSTR};
@@ -33,7 +41,9 @@ use windows_service::{define_windows_service, service_dispatcher};
 
 use crate::SERVICE_NAME;
 use crate::handle::{Event, Owned};
+use crate::install::is_protected;
 use crate::pipe::PipeServer;
+use crate::security::{Process, same_path, session_user};
 
 /// The helper releases what is pressed and quits when the app is gone; this is how long it has.
 const HELPER_EXIT_MS: u32 = 3000;
@@ -45,6 +55,10 @@ pub fn run() -> windows_service::Result<()> {
 }
 
 fn service_main(_arguments: Vec<OsString>) {
+    // Somebody may have changed who can change the files since the installation.
+    if !std::env::current_exe().is_ok_and(|exe| is_protected(&exe)) {
+        return; // Windows reports that the service has stopped
+    }
     let (Ok(stop), Ok(pipe)) = (Event::new(), PipeServer::create()) else {
         return; // Windows reports that the service has stopped
     };
@@ -89,19 +103,24 @@ fn service_main(_arguments: Vec<OsString>) {
 }
 
 /// The session of the app on the other end, if it may use the service: the RemoteDesk installed
-/// next to the service, in the session of the person at this computer.
+/// next to the service, run by the person at this computer in their session.
 fn allowed_session(pipe: &PipeServer) -> Option<u32> {
-    let id = pipe.client_process_id().ok()?;
-    let mut session = 0;
-    // SAFETY: `session` is a valid place for the result.
-    unsafe { ProcessIdToSessionId(id, &mut session) }.ok()?;
     // SAFETY: plain query.
-    if session != unsafe { WTSGetActiveConsoleSessionId() } {
+    let console = unsafe { WTSGetActiveConsoleSessionId() };
+    if pipe.client_session_id().ok()? != console {
         return None;
     }
-    let image = process_image(id)?;
+    // Kept open for all the checks, so its id cannot pass to another process meanwhile.
+    let process = Process::open(pipe.client_process_id().ok()?)?;
+    let (user, session) = process.identity()?;
     let expected = app_path(&std::env::current_exe().ok()?)?;
-    same_path(&image, &expected).then_some(session)
+    let allowed = session == console
+        && session_user(console).is_some_and(|person| person == user)
+        && process
+            .image()
+            .is_some_and(|image| same_path(&image, &expected))
+        && process.running();
+    allowed.then_some(console)
 }
 
 /// `RemoteDesk.exe` for `<app>\resources\service\remote-desk-service.exe`.
@@ -115,32 +134,10 @@ pub fn app_path(service: &Path) -> Option<PathBuf> {
     )
 }
 
-pub fn same_path(a: &Path, b: &Path) -> bool {
-    a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
-}
-
-pub fn process_image(id: u32) -> Option<PathBuf> {
-    // SAFETY: the handle is closed by `Owned`.
-    let process = Owned(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, id) }.ok()?);
-    let mut path = vec![0u16; 32_768];
-    let mut length = path.len() as u32;
-    // SAFETY: the buffer and its length in characters match.
-    unsafe {
-        QueryFullProcessImageNameW(
-            process.0,
-            PROCESS_NAME_WIN32,
-            PWSTR(path.as_mut_ptr()),
-            &mut length,
-        )
-    }
-    .ok()?;
-    Some(PathBuf::from(String::from_utf16_lossy(
-        &path[..length as usize],
-    )))
-}
-
 struct Helper {
     process: Owned,
+    /// Ends the helper when closed; it may not start other programs.
+    _job: Owned,
     input: File,
     output: File,
 }
@@ -152,6 +149,7 @@ fn serve(pipe: &PipeServer, session: u32) {
     };
     let Helper {
         process,
+        _job,
         mut input,
         mut output,
     } = helper;
@@ -175,28 +173,34 @@ fn serve(pipe: &PipeServer, session: u32) {
     });
     // SAFETY: the process handle is open.
     unsafe {
-        if WaitForSingleObject(process.0, HELPER_EXIT_MS)
-            != windows::Win32::Foundation::WAIT_OBJECT_0
-        {
+        if WaitForSingleObject(process.0, HELPER_EXIT_MS) != WAIT_OBJECT_0 {
             let _ = TerminateProcess(process.0, 1);
         }
     }
 }
 
-/// A copy of this program in the student's session, as SYSTEM, connected by two anonymous pipes.
+/// A copy of this program in the student's session, as SYSTEM without its privileges: it needs
+/// none to reach the secure desktop, to type and to take pictures. Connected by two anonymous
+/// pipes, in a job that ends it and lets it start nothing.
 fn start_helper(session: u32) -> windows::core::Result<Helper> {
     // SAFETY: every handle is owned by `Owned` and closed; the strings outlive the calls.
     unsafe {
         let mut token = HANDLE::default();
-        OpenProcessToken(
-            GetCurrentProcess(),
-            TOKEN_DUPLICATE | TOKEN_QUERY,
-            &mut token,
-        )?;
+        OpenProcessToken(GetCurrentProcess(), TOKEN_ALL_ACCESS, &mut token)?;
         let token = Owned(token);
+        let mut restricted = HANDLE::default();
+        CreateRestrictedToken(
+            token.0,
+            DISABLE_MAX_PRIVILEGE,
+            None,
+            None,
+            None,
+            &mut restricted,
+        )?;
+        let restricted = Owned(restricted);
         let mut primary = HANDLE::default();
         DuplicateTokenEx(
-            token.0,
+            restricted.0,
             TOKEN_ASSIGN_PRIMARY
                 | TOKEN_DUPLICATE
                 | TOKEN_QUERY
@@ -242,7 +246,8 @@ fn start_helper(session: u32) -> windows::core::Result<Helper> {
             dwFlags: STARTF_USESTDHANDLES,
             hStdInput: child_input.0,
             hStdOutput: child_output.0,
-            hStdError: child_output.0,
+            // Not the protocol's pipe: a panic message there would break the stream.
+            hStdError: HANDLE(ptr::null_mut()),
             ..Default::default()
         };
         let mut started = PROCESS_INFORMATION::default();
@@ -253,20 +258,51 @@ fn start_helper(session: u32) -> windows::core::Result<Helper> {
             None,
             None,
             true,
-            CREATE_NO_WINDOW,
+            CREATE_NO_WINDOW | CREATE_SUSPENDED,
             None,
             None,
             &startup,
             &mut started,
         )?;
-        drop(Owned(started.hThread));
+        let (process, thread) = (Owned(started.hProcess), Owned(started.hThread));
+        let job = match helper_job().and_then(|job| {
+            AssignProcessToJobObject(job.0, process.0)?;
+            Ok(job)
+        }) {
+            Ok(job) => job,
+            Err(err) => {
+                let _ = TerminateProcess(process.0, 1);
+                return Err(err);
+            }
+        };
+        ResumeThread(thread.0);
+        drop(thread);
         // The helper has its own copies now; without ours, its exit ends our reading.
         drop((child_input, child_output));
         Ok(Helper {
-            process: Owned(started.hProcess),
+            process,
+            _job: job,
             input: File::from_raw_handle(into_raw(input)),
             output: File::from_raw_handle(into_raw(output)),
         })
+    }
+}
+
+fn helper_job() -> windows::core::Result<Owned> {
+    // SAFETY: the job is closed by `Owned`; the limits are a valid structure of their size.
+    unsafe {
+        let job = Owned(CreateJobObjectW(None, None)?);
+        let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        limits.BasicLimitInformation.LimitFlags =
+            JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_ACTIVE_PROCESS;
+        limits.BasicLimitInformation.ActiveProcessLimit = 1;
+        SetInformationJobObject(
+            job.0,
+            JobObjectExtendedLimitInformation,
+            (&limits as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
+            size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+        )?;
+        Ok(job)
     }
 }
 
@@ -288,13 +324,5 @@ mod tests {
             app_path(service).unwrap(),
             Path::new(r"C:\Program Files\RemoteDesk\RemoteDesk.exe")
         );
-        assert!(same_path(
-            Path::new(r"c:\program files\remotedesk\REMOTEDESK.EXE"),
-            &app_path(service).unwrap()
-        ));
-        assert!(!same_path(
-            Path::new(r"C:\Users\student\RemoteDesk.exe"),
-            &app_path(service).unwrap()
-        ));
     }
 }

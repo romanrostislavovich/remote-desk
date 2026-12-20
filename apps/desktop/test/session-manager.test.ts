@@ -18,8 +18,8 @@ const LEFT: ScreenInfo = {
 const MAIN: ScreenInfo = { ...LEFT, id: '20', number: 2, label: 'Main', primary: true };
 const RIGHT: ScreenInfo = { ...LEFT, id: '30', number: 3, label: 'Right' };
 
-const VIEW: Consent = { access: 'view-only', screenIds: [MAIN.id] };
-const CONTROL: Consent = { access: 'control', screenIds: [MAIN.id] };
+const VIEW: Consent = { access: 'view-only', screenIds: [MAIN.id], windowsPrompts: false };
+const CONTROL: Consent = { access: 'control', screenIds: [MAIN.id], windowsPrompts: false };
 
 function setup() {
   const sent: ClientMessage[] = [];
@@ -345,7 +345,7 @@ describe('files and clipboard', () => {
 });
 
 describe('monitors', () => {
-  const both = { access: 'control', screenIds: [LEFT.id, MAIN.id] } as const;
+  const both = { access: 'control', screenIds: [LEFT.id, MAIN.id], windowsPrompts: false } as const;
   const consent = (): Consent => ({ ...both, screenIds: [...both.screenIds] });
 
   it('offers all monitors and starts with the main one', async () => {
@@ -365,7 +365,7 @@ describe('monitors', () => {
   it('starts with the first allowed one if the main one is not allowed', async () => {
     const { manager, incoming } = setup();
     incoming();
-    await manager.respond({ access: 'view-only', screenIds: [RIGHT.id] });
+    await manager.respond({ access: 'view-only', screenIds: [RIGHT.id], windowsPrompts: false });
     expect(manager.activeScreenId).toBe(RIGHT.id);
   });
 
@@ -424,7 +424,9 @@ describe('monitors', () => {
   it('refuses a consent without a connected monitor', async () => {
     const { manager, events, indicators, incoming } = setup();
     incoming();
-    expect(await manager.respond({ access: 'control', screenIds: ['gone'] })).toBeNull();
+    expect(
+      await manager.respond({ access: 'control', screenIds: ['gone'], windowsPrompts: false }),
+    ).toBeNull();
     expect(indicators.show).not.toHaveBeenCalled();
     expect(events.at(-1)).toEqual({ type: 'ended', reason: 'screen-removed' });
   });
