@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- File manager: after a deletion or a renaming the focus no longer jumps back to the other panel.
+
 ## 0.1.0
 
 The first public version, for trying out.
