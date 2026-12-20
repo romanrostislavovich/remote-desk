@@ -42,7 +42,7 @@ export class TeacherHome {
   protected readonly session = inject(TeacherSession);
   private readonly otpElement = viewChild('otpField', { read: ElementRef<HTMLInputElement> });
 
-  protected readonly idInput = signal('');
+  protected readonly idInput = signal(formatDeviceId(this.session.deviceId ?? ''));
   protected readonly otpInput = signal('');
   protected readonly deviceId = computed(() => parseDeviceId(this.idInput()));
   protected readonly otp = computed(() => parseOtp(this.otpInput()));

@@ -1,5 +1,6 @@
 import { app } from 'electron';
 import { join } from 'node:path';
+import type { Elevation, Obstacle } from '@remote-desk/protocol';
 import type { DisplayInfo, DisplaysResult } from '../shared/api';
 
 /** Input functions of the Rust addon (see packages/native/src/input.rs). */
@@ -10,7 +11,15 @@ export interface NativeInput {
   key(code: string, down: boolean): boolean;
 }
 
-interface NativeModule extends NativeInput {
+/** Administrator rights on Windows (see packages/native/src/system.rs). */
+export interface NativeSystem {
+  elevation(): Elevation;
+  inputObstacle(): Obstacle | null;
+  /** False if the user has refused the UAC prompt. */
+  runElevated(file: string, parameters: string): Promise<boolean>;
+}
+
+interface NativeModule extends NativeInput, NativeSystem {
   nativeVersion(): string;
   getDisplays(): DisplayInfo[];
 }
@@ -32,22 +41,31 @@ function load(): NativeModule | Error {
 
 /**
  * `--fake-input`: develop and test control without the addon. Nothing is applied to the computer,
- * the consent is needed as usual. Never in a packaged app.
+ * the consent is needed as usual. With `--fake-elevated` it looks like an administrator's app; a
+ * restart as administrator only quits. Never in a packaged app.
  */
-const fakeInput: NativeInput | null =
+const fake: (NativeInput & NativeSystem) | null =
   !app.isPackaged && process.argv.includes('--fake-input')
     ? {
         pointerMove: () => undefined,
         pointerButton: () => undefined,
         wheel: () => undefined,
         key: () => true,
+        elevation: () => (process.argv.includes('--fake-elevated') ? 'elevated' : 'available'),
+        inputObstacle: () => null,
+        runElevated: async () => true,
       }
     : null;
 
 /** Null when the addon is missing or blocked: the app then offers viewing only. */
 export function getNativeInput(): NativeInput | null {
   const native = load();
-  return native instanceof Error ? fakeInput : native;
+  return native instanceof Error ? fake : native;
+}
+
+export function getNativeSystem(): NativeSystem | null {
+  const native = load();
+  return native instanceof Error ? fake : native;
 }
 
 /** The native addon is optional in development: the app must work without it. */

@@ -17,6 +17,8 @@ export const SessionEndReasonSchema = z.enum([
   'capture-failed',
   /** Every monitor the student has allowed was disconnected. */
   'screen-removed',
+  /** The student's app restarts with administrator rights. */
+  'restarting',
 ]);
 
 export const SessionRequestSchema = z.object({

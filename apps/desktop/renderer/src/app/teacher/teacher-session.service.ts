@@ -2,7 +2,9 @@ import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import type {
   ControlMessage,
   ControlMode,
+  Elevation,
   InputEvent,
+  Obstacle,
   Os,
   ScreenInfo,
   SessionEndReason,
@@ -34,6 +36,11 @@ export interface TeacherSessionState {
   clipboard: boolean;
   /** The same of the student. */
   studentClipboard: boolean;
+  /** Administrator rights of the student's app. */
+  elevation: Elevation;
+  elevationRequest: 'none' | 'asked' | 'declined';
+  /** Why the input has no effect right now. */
+  obstacle: Obstacle | null;
   /** Why the previous attempt or session ended; shown until the next one. */
   endReason: SessionEndReason | null;
   error: RequestError | null;
@@ -51,6 +58,9 @@ const IDLE: TeacherSessionState = {
   thumbnails: {},
   clipboard: true,
   studentClipboard: true,
+  elevation: 'unavailable',
+  elevationRequest: 'none',
+  obstacle: null,
   endReason: null,
   error: null,
 };
@@ -75,7 +85,8 @@ export class TeacherSession {
   private peer: TeacherPeer | null = null;
   /** What the teacher has entered; kept only until it has been sent. */
   private otp: string | null = null;
-  private deviceId: string | null = null;
+  /** The student of the last session; stays to make connecting again easier. */
+  deviceId: string | null = null;
 
   constructor() {
     this.api.onSession((event) => this.onEvent(event));
@@ -107,6 +118,14 @@ export class TeacherSession {
     this.current.update((s) => ({ ...s, mode }));
     this.peer?.send({ type: 'control.mode', mode });
     if (mode === 'view-only') this.files.cancelAll();
+  }
+
+  /** The student's app restarts if they agree, so the session ends then. */
+  askElevation(): void {
+    const { elevation, elevationRequest, mode } = this.current();
+    if (mode !== 'control' || elevation !== 'available' || elevationRequest === 'asked') return;
+    this.current.update((s) => ({ ...s, elevationRequest: 'asked' }));
+    this.peer?.send({ type: 'elevation.request' });
   }
 
   setClipboard(enabled: boolean): void {
@@ -169,6 +188,7 @@ export class TeacherSession {
       case 'incoming':
       case 'consent':
       case 'screens':
+      case 'obstacle':
       case 'file-activity':
         break;
     }
@@ -203,6 +223,7 @@ export class TeacherSession {
           studentOs: message.os,
           access: message.access,
           mode: message.access,
+          elevation: message.elevation,
         }));
         break;
       case 'screens.list':
@@ -225,7 +246,16 @@ export class TeacherSession {
       case 'clipboard.sync':
         this.current.update((s) => ({ ...s, studentClipboard: message.enabled }));
         break;
+      case 'system.obstacle':
+        this.current.update((s) => ({ ...s, obstacle: message.obstacle }));
+        break;
+      case 'elevation.declined':
+        this.current.update((s) =>
+          s.elevationRequest === 'asked' ? { ...s, elevationRequest: 'declined' } : s,
+        );
+        break;
       case 'auth.otp':
+      case 'elevation.request':
       case 'control.mode':
       case 'screens.select':
       case 'screens.get-thumbnails':

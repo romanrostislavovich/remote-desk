@@ -29,6 +29,16 @@
         >
           {{ t(session.state().studentClipboard ? 'viewer.clipboard' : 'viewer.clipboardOff') }}
         </mat-slide-toggle>
+        @if (session.state().elevation === 'available') {
+          <button
+            mat-stroked-button
+            type="button"
+            [disabled]="session.state().elevationRequest === 'asked'"
+            (click)="session.askElevation(); focusVideo()"
+          >
+            {{ t('viewer.askElevation') }}
+          </button>
+        }
       }
     } @else {
       <span class="note">{{ t('viewer.noControl') }}</span>
@@ -89,9 +99,16 @@
     </button>
   </div>
 
+  @if (notice(); as key) {
+    <p class="notice" role="status">{{ t('viewer.notice.' + key) }}</p>
+  }
+
   <div class="stage" [class.fit]="scale() === 'fit'" [class.covered]="filesOpen()">
     @if (filesOpen()) {
       <rd-file-manager [studentName]="session.state().studentName || t('viewer.unnamed')" />
+    }
+    @if (session.state().obstacle === 'secure-desktop' && !filesOpen()) {
+      <p class="secure" role="status">{{ t('viewer.secureDesktop') }}</p>
     }
     @if (!hasPicture()) {
       <p class="loading" role="status">{{ t('viewer.loading') }}</p>

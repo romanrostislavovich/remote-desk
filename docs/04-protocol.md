@@ -26,7 +26,7 @@
   Teacher сразу предлагает `recvonly`-видео и канал `control`. Студент отвечает с пустым sender
   и после согласия подставляет трек через `replaceTrack`, без повторного согласования.
 - `session.end.reason`: `declined`, `student-ended`, `teacher-ended`, `peer-disconnected`,
-  `consent-timeout` (60 с без ответа), `otp-timeout` (2 мин без верного пароля), `too-many-attempts`, `connection-failed`, `capture-failed`.
+  `consent-timeout` (60 с без ответа), `otp-timeout` (2 мин без верного пароля), `too-many-attempts`, `restarting` (перезапуск с правами администратора), `connection-failed`, `capture-failed`.
 - Обрыв signaling у любой стороны завершает сессию (`peer-disconnected`).
 - Первое сообщение — `hello` (не позже 10 с). При отказе сервер шлёт `error` и закрывает сокет с кодом
   `4000`. Код `4001` — то же устройство подключилось повторно, старое соединение заменено.
@@ -50,10 +50,13 @@
 { "type": "auth.otp", "otp": "7K3P9X" }                         // T → S: первое сообщение
 { "type": "auth.fail", "attemptsLeft": 2 }                       // S → T: неверно, можно прислать ещё раз
 { "type": "auth.pending-consent" }                               // S → T: пароль верный, ждём студента
-{ "type": "auth.ok", "studentName": "Ivan", "os": "windows", "access": "control" } // S → T
+{ "type": "auth.ok", "studentName": "Ivan", "os": "windows", "access": "control",
+  "elevation": "available" }                                     // S → T
 ```
 
 - `auth.ok.access` — то, что разрешил студент: `"view-only"` или `"control"`; в этом же режиме сессия начинается.
+- `auth.ok.elevation` — права администратора у приложения студента: `"elevated"` (есть), `"available"` (можно
+  перезапустить с ними), `"unavailable"` (не Windows или учётная запись не администратор).
 - Агент студента **не включает видео и не обрабатывает ввод**, пока не отправил `auth.ok`. Пароль проверяет его
   main process, и до верного пароля студент запроса не видит.
 - После 3 неверных паролей агент завершает сессию (`session.end {reason: 'too-many-attempts'}`) и меняет пароль.
@@ -70,8 +73,8 @@
 { "type": "screens.thumbnail", "screenId": "…", "image": "data:image/jpeg;base64,…" } // S → T, по одному на монитор
 { "type": "control.mode", "mode": "view-only" | "control" }         // T → S: не выше access, который дал студент
 { "type": "elevation.request" }                                      // T → S: попросить перезапуск с правами админа
-{ "type": "elevation.state", "elevated": true }                      // S → T
-{ "type": "secure-desktop.active", "active": true }                  // S → T: открыт UAC / блокировка
+{ "type": "elevation.declined" }                                     // S → T: отказ; при согласии — session.end "restarting"
+{ "type": "system.obstacle", "obstacle": "secure-desktop" | "administrator-window" | null } // S → T: ввод не действует
 { "type": "clipboard.set", "text": "..." }                           // оба направления, до 200 КБ; больше — не отправляется
 { "type": "clipboard.sync", "enabled": true }                         // оба направления: свой переключатель стороны
 ```

@@ -45,6 +45,10 @@
         </mat-card-actions>
       </mat-card>
 
+      @if (capabilities.value()?.control) {
+        <rd-administrator-rights />
+      }
+
       <rd-connection-settings />
 
       <p class="native">
@@ -103,6 +107,9 @@
               <li>{{ t('student.controlInput') }}</li>
               <li>{{ t('student.controlFiles') }}</li>
               <li>{{ t('student.controlClipboard') }}</li>
+              @if (session.elevation() === 'elevated') {
+                <li class="important">{{ t('student.controlAdministrator') }}</li>
+              }
             </ul>
           }
           @if (capabilities.value()?.control === false) {
@@ -169,6 +176,10 @@
           </button>
         </mat-card-actions>
       </mat-card>
+
+      @if (state.mode === 'control') {
+        <rd-administrator-rights />
+      }
 
       @if (state.activity.length) {
         <rd-file-activity-list [activity]="state.activity" />

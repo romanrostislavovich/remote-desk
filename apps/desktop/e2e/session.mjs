@@ -11,7 +11,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
 import { join, relative } from 'node:path';
-import { sleep, Stand, until } from './harness.mjs';
+import { packaged, sleep, Stand, until } from './harness.mjs';
 import { startTurnServer } from './turn-server.mjs';
 
 const PORT = 18080;
@@ -163,6 +163,81 @@ async function run() {
   await relayed.click('Disconnect');
   await ended();
   step('a session through the TURN relay');
+
+  await checkElevation({ student, s, t: relayed, request, deviceId });
+}
+
+/**
+ * Nobody can answer a real UAC prompt here. The local build only pretends to restart; in CI the
+ * app is an administrator from the start.
+ */
+async function checkElevation({ student, s, t, request, deviceId }) {
+  const { elevation } = await s.eval('remoteDesk.getCapabilities()');
+  if (packaged) {
+    if (elevation !== 'elevated') return console.log(`- elevation is skipped: ${elevation}`);
+    await s.hasText('RemoteDesk has administrator rights');
+    await request(t);
+    await s.hasText('with administrator rights: change Windows settings');
+    await s.click('Decline');
+    return step('the student is told about the administrator rights');
+  }
+
+  await s.eval(`(() => {
+    const send = RTCDataChannel.prototype.send;
+    RTCDataChannel.prototype.send = function (data) {
+      if (this.label === 'control') globalThis.controlChannel = this;
+      return send.call(this, data);
+    };
+  })()`);
+  const tell = (obstacle) =>
+    s.eval(
+      `controlChannel.send(JSON.stringify({ type: 'system.obstacle', obstacle: ${obstacle} }))`,
+    );
+  await request(t);
+  await s.click('Allow control');
+  await t.hasText('Ask for administrator rights');
+  await tell(`'secure-desktop'`);
+  await t.hasText('The student sees a Windows prompt');
+  await tell(`'administrator-window'`);
+  await t.hasText('does not accept your mouse');
+  await tell('null');
+  await until('the notice to disappear', () =>
+    t.eval(`!document.querySelector('.notice') && !document.querySelector('.secure')`),
+  );
+  step('the teacher sees why the input does not work');
+
+  await t.click('Ask for administrator rights');
+  await s.hasText('Anna asks for administrator rights');
+  await s.click('Not now');
+  await t.hasText('the student refused');
+  await t.click('Ask for administrator rights');
+  await s.hasText('Anna asks for administrator rights');
+  await s.click('Restart as administrator');
+  await t.hasText('is restarting with administrator rights');
+  assert.equal(
+    (await t.eval(`document.querySelector('[name=deviceId]').value`)).replaceAll(' ', ''),
+    deviceId.replaceAll(' ', ''),
+  );
+  await until('the app to quit', () => student.child.exitCode !== null);
+
+  const elevated = (await stand.startApp('student', ['--fake-elevated'])).page;
+  await elevated.hasText('RemoteDesk has administrator rights');
+  await elevated.hasText('Connected to the server');
+  await t.fill(
+    'otp',
+    await until('the password', () =>
+      elevated.eval(
+        `document.querySelector('.value.otp')?.textContent.match(/^\\w{3} \\w{3}$/)?.[0]`,
+      ),
+    ),
+  );
+  await t.click('Connect');
+  await elevated.hasText('with administrator rights: change Windows settings');
+  await elevated.click('Allow control');
+  await until('the picture', () => t.eval(`document.querySelector('video')?.videoWidth`));
+  assert.equal(await t.eval(`document.body.innerText.includes('Ask for administrator')`), false);
+  await t.click('Disconnect');
+  step('a restart as administrator needs a new password and a new consent');
 }
 
 async function checkPassword({ student, s, t, deviceId, password, ended }) {

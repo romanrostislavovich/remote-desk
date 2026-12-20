@@ -8,6 +8,7 @@ import { ConnectionService } from '../core/connection.service';
 import { DesktopApi } from '../core/desktop-api';
 import { formatDeviceId } from '../core/device-id';
 import { OtpService } from '../core/otp.service';
+import { AdministratorRights } from './administrator-rights';
 import { FileActivityList } from './file-activity-list';
 import { MacPermissions } from './mac-permissions';
 import { StudentSession } from './student-session.service';
@@ -21,6 +22,7 @@ import { StudentSession } from './student-session.service';
     TranslocoDirective,
     ConnectionSettings,
     MacPermissions,
+    AdministratorRights,
     FileActivityList,
   ],
   templateUrl: './student-home.html',
@@ -50,6 +52,6 @@ export class StudentHome {
     return screens.length === 1 ? screens.map(({ id }) => id) : checkedScreens;
   });
 
-  protected readonly capabilities = resource({ loader: () => this.desktop.api.getCapabilities() });
+  protected readonly capabilities = this.session.capabilities;
   protected readonly displays = resource({ loader: () => this.desktop.api.getDisplays() });
 }

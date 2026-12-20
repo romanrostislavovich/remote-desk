@@ -61,6 +61,29 @@ video {
   }
 }
 
+.notice {
+  flex: none;
+  margin: 0;
+  padding: 8px 16px;
+  background: var(--mat-sys-tertiary-container);
+  color: var(--mat-sys-on-tertiary-container);
+}
+
+/* Over the last picture, which is not what the student sees now. */
+.secure {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 24px;
+  background: rgb(0 0 0 / 85%);
+  color: #fff;
+  font: var(--mat-sys-title-medium);
+  text-align: center;
+}
+
 .loading {
   position: absolute;
   inset: 0;

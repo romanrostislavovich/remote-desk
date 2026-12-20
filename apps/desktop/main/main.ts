@@ -28,10 +28,12 @@ import { AddressBook } from './address-book';
 import { ClipboardSync } from './clipboard-sync';
 import { ConnectionManager } from './connection-manager';
 import { DeviceStatusWatcher } from './device-status-watcher';
+import { ElevationManager, parseRestartedFrom, restartParameters, waitForExit } from './elevation';
 import { FileService } from './files/file-service';
 import { FileSystem, type Place } from './files/file-system';
 import { InputController } from './input-controller';
-import { getDisplays, getNativeInput } from './native';
+import { getDisplays, getNativeInput, getNativeSystem } from './native';
+import { ObstacleWatcher } from './obstacle-watcher';
 import { OneTimePassword } from './one-time-password';
 import { getCapabilities, requestPermission } from './permissions';
 import { parseDevUrl, parseProfile } from './profile';
@@ -49,6 +51,9 @@ if (profile) {
   app.setPath('userData', `${app.getPath('userData')}-${profile}`);
 }
 const devUrl = app.isPackaged ? null : parseDevUrl(process.argv);
+
+const restartedFrom = parseRestartedFrom(process.argv);
+if (restartedFrom) waitForExit(restartedFrom);
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -99,6 +104,9 @@ async function loadView(window: BrowserWindow, view: 'main' | 'banner' | 'frame'
   }
 }
 
+/** Enough for the last messages to leave before the app quits. */
+const QUIT_DELAY_MS = 500;
+
 /** Connecting one monitor fires several events; wait for the last one. */
 const DISPLAYS_SETTLE_MS = 300;
 
@@ -138,13 +146,33 @@ function start(): void {
     load: loadView,
     onStop: () => sessions.stop(),
   });
+  const elevation: ElevationManager = new ElevationManager({
+    native: getNativeSystem,
+    executable: process.execPath,
+    parameters: () =>
+      restartParameters(process.argv, app.isPackaged ? null : app.getAppPath(), process.pid),
+    onRestart: () => {
+      sessions.end('restarting');
+      setTimeout(() => app.quit(), QUIT_DELAY_MS);
+    },
+  });
+  const obstacles = new ObstacleWatcher(
+    () => getNativeSystem()?.inputObstacle() ?? null,
+    (obstacle) => {
+      input.setObstacle(obstacle);
+      sendToMainWindow(IPC.sessionEvent, { type: 'obstacle', obstacle } satisfies SessionEvent);
+    },
+  );
   const otp = new OneTimePassword((value) => sendToMainWindow(IPC.otpChanged, value));
   const sessions: SessionManager = new SessionManager({
     send: (message) => connection.send(message),
-    emit: (event) => sendToMainWindow(IPC.sessionEvent, event),
+    emit: (event) => {
+      if (event.type === 'ended') obstacles.stop();
+      sendToMainWindow(IPC.sessionEvent, event);
+    },
     indicators,
     setAttention,
-    canControl: () => getCapabilities().control,
+    canControl: () => getCapabilities(elevation.state).control,
     releaseInput: () => input.reset(),
     sharingEnded: () => void files.closeAll(),
     otp,
@@ -211,6 +239,16 @@ function start(): void {
   screen.on('display-removed', displaysChanged);
   screen.on('display-metrics-changed', displaysChanged);
   const handle = registerIpc(connection, sessions, indicators, input, files, clipboardSync);
+  handle(IPC.getCapabilities, () => getCapabilities(elevation.state));
+  handle(IPC.respondToSession, async (consent) => {
+    const grant = await sessions.respond(ConsentSchema.nullable().parse(consent));
+    if (grant) obstacles.start();
+    return grant;
+  });
+  handle(IPC.restartElevated, () => elevation.restart());
+  handle(IPC.showElevationRequest, (visible) => {
+    if (sessions.captureAllowed) setAttention(z.boolean().parse(visible));
+  });
   handle(IPC.getOtp, () => otp.value);
   handle(IPC.renewOtp, () => otp.renew());
   handle(IPC.checkOtp, (input) => sessions.checkOtp(OtpSchema.parse(input)));
@@ -272,7 +310,6 @@ function registerIpc(
 
   handle(IPC.getAppInfo, isMain, () => appInfo);
   handle(IPC.getDisplays, isMain, () => getDisplays());
-  handle(IPC.getCapabilities, isMain, () => getCapabilities());
   handle(IPC.requestPermission, isMain, (permission) =>
     requestPermission(z.enum(['screen', 'input']).parse(permission)),
   );
@@ -299,9 +336,6 @@ function registerIpc(
 
   handle(IPC.requestSession, isMain, (deviceId) =>
     sessions.request(DeviceIdSchema.parse(deviceId)),
-  );
-  handle(IPC.respondToSession, isMain, (consent) =>
-    sessions.respond(ConsentSchema.nullable().parse(consent)),
   );
   handle(IPC.selectScreen, isMain, (id) => sessions.selectScreen(ScreenIdSchema.parse(id)));
   handle(IPC.getThumbnails, isMain, async () => {
