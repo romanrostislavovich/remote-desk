@@ -438,6 +438,9 @@ async function checkRecovery({ student, s, t, request, picture, ended, turn, pro
   turn.block(false);
   proxy.block(false);
 
+  // The teacher's app reconnects with a backoff, restarts ICE, and then sends the rest.
+  const done = `document.body.innerText.includes('Done, files: 1')`;
+  await until('the transfer to finish', () => t.eval(done), 120_000);
   await finished('Done, files: 1');
   assert.ok(readFileSync(join(theirs, 'recovery.bin')).equals(data), 'The file is damaged');
   assert.ok(!(await t.eval(`document.body.innerText.includes('The connection to the student')`)));
