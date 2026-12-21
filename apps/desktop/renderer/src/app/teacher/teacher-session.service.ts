@@ -49,6 +49,8 @@ export interface TeacherSessionState {
   obstacle: Obstacle | null;
   /** The student's RemoteDesk service passes the input there; a UAC prompt is in the picture. */
   assisted: boolean;
+  /** The connection to the student is broken and being restored. */
+  reconnecting: boolean;
   /** Why the previous attempt or session ended; shown until the next one. */
   endReason: SessionEndReason | null;
   error: RequestError | null;
@@ -71,6 +73,7 @@ const IDLE: TeacherSessionState = {
   elevationRequest: 'none',
   obstacle: null,
   assisted: false,
+  reconnecting: false,
   endReason: null,
   error: null,
 };
@@ -207,6 +210,7 @@ export class TeacherSession {
           relayOnly: event.relayOnly,
           send: (message) => void this.api.sendSignal(message),
           onFailed: () => void this.api.endSession('connection-failed'),
+          onInterrupted: (reconnecting) => this.current.update((s) => ({ ...s, reconnecting })),
           onOpen: () => this.sendOtp(),
           onControl: (message) => this.onControl(message),
           onTrack: (stream) => this.incoming.set(stream),
@@ -218,6 +222,9 @@ export class TeacherSession {
         break;
       case 'clipboard':
         this.peer?.send({ type: 'clipboard.set', text: event.text });
+        break;
+      case 'resumed':
+        this.peer?.reconnect();
         break;
       case 'ended':
         this.otp = null;

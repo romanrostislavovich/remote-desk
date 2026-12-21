@@ -14,7 +14,9 @@
 | `device.status.result` | S → Teacher | `{online: string[]}` | Те из них, кто в сети |
 | `session.request` | Teacher → S | `{deviceId}` | |
 | `session.incoming` | S → Student | `{sessionId, teacherName}` | |
-| `session.ready` | S → оба | `{sessionId, iceServers}` | Можно начинать WebRTC. `iceServers` — STUN/TURN с временными учётными данными (12 ч); пусто, если на сервере не задан `TURN_URLS` |
+| `session.ready` | S → оба | `{sessionId, iceServers, resumeToken}` | Можно начинать WebRTC. `iceServers` — STUN/TURN с временными учётными данными (12 ч); пусто, если на сервере не задан `TURN_URLS`. `resumeToken` — 32 случайных байта (base64url), у каждой стороны свой |
+| `session.resume` | C → S | `{sessionId, resumeToken}` | После переподключения: вернуть себе сеанс, который ждёт эту сторону |
+| `session.resumed` | S → оба | `{sessionId}` | Сторона вернулась; преподаватель восстанавливает P2P (ICE restart), если оно оборвалось |
 | `rtc.offer` / `rtc.answer` | C ↔ S ↔ C | `{sessionId, sdp}` | Пересылка |
 | `rtc.ice` | C ↔ S ↔ C | `{sessionId, candidate}` | Пересылка |
 | `session.end` | любой | `{sessionId, reason}` | |
@@ -27,7 +29,17 @@
   и после согласия подставляет трек через `replaceTrack`, без повторного согласования.
 - `session.end.reason`: `declined`, `student-ended`, `teacher-ended`, `peer-disconnected`,
   `consent-timeout` (60 с без ответа), `otp-timeout` (2 мин без верного пароля), `too-many-attempts`, `restarting` (перезапуск с правами администратора), `connection-failed`, `capture-failed`.
-- Обрыв signaling у любой стороны завершает сессию (`peer-disconnected`).
+- **Восстановление** (фаза 9, [раунд 13](09-open-questions.md#раунд-13--перед-фазой-9-)): обрыв signaling у стороны
+  не завершает сессию сразу. Сервер ждёт эту сторону `SESSION_RECOVERY_MS` (2 мин), устройство всё это время
+  занято (`DEVICE_BUSY`). Вернувшаяся сторона шлёт `session.resume` с токеном своей стороны (студент — ещё и с
+  тем же Device ID); при неверном токене или после ожидания — `session.end` с настоящей причиной, если она ещё
+  известна, иначе `peer-disconnected`. Сторона, которая завершила сессию без связи, после подключения шлёт
+  `session.resume` и `session.end`. Ожидаются только активные сессии: до согласия студента обрыв завершает их.
+- P2P-обрыв (`disconnected`/`failed` после установленного соединения) не завершает сессию: через 2 с обе стороны
+  показывают «Восстанавливаем соединение», студент отпускает зажатые клавиши, преподаватель не шлёт ввод и делает
+  ICE restart (новый offer; сразу и затем каждые 8 с, а также по `session.resumed`). Каналы данных переживают
+  ICE restart, поэтому передача файлов продолжается с места обрыва. Не восстановилось за 2 мин —
+  `connection-failed`. Хоткей и кнопка отключения работают всё это время.
 - Первое сообщение — `hello` (не позже 10 с). При отказе сервер шлёт `error` и закрывает сокет с кодом
   `4000`. Код `4001` — то же устройство подключилось повторно, старое соединение заменено.
 - На `ID_TAKEN` клиент генерирует новый ID и подключается снова.

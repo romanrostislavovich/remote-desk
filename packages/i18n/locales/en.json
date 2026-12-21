@@ -41,7 +41,8 @@
     "connecting": "{{name}} is connecting: waiting for the password.",
     "controlAdministrator": "with administrator rights: change Windows settings, install programs and change files of other users.",
     "controlWindowsPrompts": "answer Windows prompts (UAC) for you and work in administrator windows. This gives the teacher administrator rights on this computer. The disconnect hotkey works in the prompts too.",
-    "serviceActive": "The RemoteDesk service passes the teacher's mouse and keyboard, also to Windows prompts (UAC) and administrator windows."
+    "serviceActive": "The RemoteDesk service passes the teacher's mouse and keyboard, also to Windows prompts (UAC) and administrator windows.",
+    "reconnecting": "The connection to the teacher is lost. RemoteDesk is restoring it for up to 2 minutes; you can disconnect at any time."
   },
   "teacher": {
     "title": "Connect to a student",
@@ -153,13 +154,15 @@
       "noRights": "This window runs as administrator and does not accept your mouse and keyboard. RemoteDesk cannot get these rights in the student's account, so the student has to do this step.",
       "asked": "Waiting for the student to agree…",
       "declined": "RemoteDesk was not restarted: the student refused or closed the Windows prompt.",
-      "windowsPrompt": "The student sees a Windows prompt. You can answer it: the RemoteDesk service on the student's computer passes your mouse and keyboard."
+      "windowsPrompt": "The student sees a Windows prompt. You can answer it: the RemoteDesk service on the student's computer passes your mouse and keyboard.",
+      "reconnecting": "The connection to the student is lost. Restoring it for up to 2 minutes; a file transfer then goes on where it stopped."
     }
   },
   "banner": {
     "viewing": "{{name}} sees your screen",
     "stop": "Disconnect",
-    "controlling": "{{name}} controls your computer and files"
+    "controlling": "{{name}} controls your computer and files",
+    "reconnecting": "Connection to {{name}} lost, restoring…"
   },
   "permissions": {
     "title": "macOS permissions",

@@ -8,6 +8,7 @@ import { buildApp } from '../src/app.js';
 const TEACHER_KEY = 'test-teacher-key-123';
 const SECRET = 's'.repeat(64);
 const clientInfo = { protocolVersion: PROTOCOL_VERSION, appVersion: '0.0.0', os: 'windows' };
+const RECOVERY_MS = 300;
 
 /** WebSocket client with an awaitable inbox. */
 class TestClient {
@@ -55,7 +56,7 @@ describe('signaling', () => {
   let url: string;
 
   beforeEach(async () => {
-    app = buildApp({ teacherKey: TEACHER_KEY, dbPath: ':memory:' });
+    app = buildApp({ teacherKey: TEACHER_KEY, dbPath: ':memory:', sessionRecoveryMs: RECOVERY_MS });
     await app.listen({ host: '127.0.0.1', port: 0 });
     url = `ws://127.0.0.1:${(app.server.address() as AddressInfo).port}/ws`;
   });
@@ -84,16 +85,27 @@ describe('signaling', () => {
     expect(reply).toEqual({ type: 'hello.ok' });
     return client;
   };
+  const tokens = new Map<string, { teacher: string; student: string }>();
   const startSession = async (t: TestClient, s: TestClient): Promise<string> => {
     t.send({ type: 'session.request', deviceId: '123456789' });
     const incoming = await s.next();
     if (incoming.type !== 'session.incoming') throw new Error(`unexpected ${incoming.type}`);
     expect(incoming.teacherName).toBe('Anna');
-    const ready = { type: 'session.ready', sessionId: incoming.sessionId, iceServers: [] };
-    expect(await s.next()).toEqual(ready);
-    expect(await t.next()).toEqual(ready);
-    return incoming.sessionId;
+    const { sessionId } = incoming;
+    const ready = { type: 'session.ready', sessionId, iceServers: [] };
+    const forStudent = await s.next();
+    const forTeacher = await t.next();
+    expect(forStudent).toMatchObject(ready);
+    expect(forTeacher).toMatchObject(ready);
+    if (forStudent.type !== 'session.ready' || forTeacher.type !== 'session.ready')
+      throw new Error();
+    expect(forStudent.resumeToken).not.toBe(forTeacher.resumeToken);
+    tokens.set(sessionId, { teacher: forTeacher.resumeToken, student: forStudent.resumeToken });
+    return sessionId;
   };
+  const resume = (client: TestClient, sessionId: string, side: 'teacher' | 'student'): void =>
+    client.send({ type: 'session.resume', sessionId, resumeToken: tokens.get(sessionId)![side] });
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
   it('relays negotiation between the teacher and the student', async () => {
     const s = await student();
@@ -126,14 +138,81 @@ describe('signaling', () => {
     expect(await s.next()).toMatchObject({ type: 'error', code: 'BAD_REQUEST' });
   });
 
-  it('ends the session when a side disconnects', async () => {
+  it('ends the session when a side does not come back in time', async () => {
+    const s = await student();
+    const t = await teacher();
+    const sessionId = await startSession(t, s);
+    const started = Date.now();
+    s.close();
+    expect(await t.next()).toEqual({ type: 'session.end', sessionId, reason: 'peer-disconnected' });
+    expect(Date.now() - started).toBeGreaterThanOrEqual(RECOVERY_MS - 20);
+    t.send({ type: 'session.request', deviceId: '123456789' });
+    expect(await t.next()).toMatchObject({ type: 'error', code: 'DEVICE_OFFLINE' });
+  });
+
+  it('lets the student take the session back after connecting again', async () => {
     const s = await student();
     const t = await teacher();
     const sessionId = await startSession(t, s);
     s.close();
-    expect(await t.next()).toEqual({ type: 'session.end', sessionId, reason: 'peer-disconnected' });
-    t.send({ type: 'session.request', deviceId: '123456789' });
-    expect(await t.next()).toMatchObject({ type: 'error', code: 'DEVICE_OFFLINE' });
+    await s.closed;
+    const again = await student();
+    // Nobody else gets the device while the session waits for it.
+    const other = await teacher();
+    other.send({ type: 'session.request', deviceId: '123456789' });
+    expect(await other.next()).toMatchObject({ type: 'error', code: 'DEVICE_BUSY' });
+
+    resume(again, sessionId, 'student');
+    expect(await again.next()).toEqual({ type: 'session.resumed', sessionId });
+    expect(await t.next()).toEqual({ type: 'session.resumed', sessionId });
+    await sleep(RECOVERY_MS + 50); // the recovery timer is stopped
+    const offer = { type: 'rtc.offer', sessionId, sdp: 'restart' };
+    t.send(offer);
+    expect(await again.next()).toEqual(offer);
+  });
+
+  it('lets the teacher take the session back, also before the old connection is noticed', async () => {
+    const s = await student();
+    const t = await teacher();
+    const sessionId = await startSession(t, s);
+    const again = await teacher();
+    resume(again, sessionId, 'teacher');
+    expect(await again.next()).toEqual({ type: 'session.resumed', sessionId });
+    expect(await s.next()).toEqual({ type: 'session.resumed', sessionId });
+    await t.closed;
+    const ice = { type: 'rtc.ice', sessionId, candidate: { candidate: 'c' } };
+    s.send(ice);
+    expect(await again.next()).toEqual(ice);
+  });
+
+  it('does not give the session to a wrong token or to the other side', async () => {
+    const s = await student();
+    const t = await teacher();
+    const sessionId = await startSession(t, s);
+    const end = { type: 'session.end', sessionId, reason: 'peer-disconnected' };
+    const outsider = await teacher();
+    resume(outsider, sessionId, 'student');
+    expect(await outsider.next()).toEqual(end);
+    outsider.send({ type: 'session.resume', sessionId, resumeToken: 'B'.repeat(43) });
+    expect(await outsider.next()).toEqual(end);
+    // The session is still there.
+    const offer = { type: 'rtc.offer', sessionId, sdp: 'offer' };
+    t.send(offer);
+    expect(await s.next()).toEqual(offer);
+  });
+
+  it('tells a side that comes back too late why the session ended', async () => {
+    const s = await student();
+    const t = await teacher();
+    const sessionId = await startSession(t, s);
+    s.close();
+    await s.closed;
+    t.send({ type: 'session.end', sessionId, reason: 'teacher-ended' });
+    const again = await student();
+    resume(again, sessionId, 'student');
+    expect(await again.next()).toEqual({ type: 'session.end', sessionId, reason: 'teacher-ended' });
+    // The device is free.
+    await startSession(t, again);
   });
 
   it('reports a busy device', async () => {
@@ -170,6 +249,17 @@ describe('signaling', () => {
     const current = await student();
     expect(await old.closed).toBe(4001);
     await startSession(await teacher(), current);
+  });
+
+  it('keeps the session of a replaced connection for the new one', async () => {
+    const old = await student();
+    const t = await teacher();
+    const sessionId = await startSession(t, old);
+    const current = await student();
+    expect(await old.closed).toBe(4001);
+    resume(current, sessionId, 'student');
+    expect(await current.next()).toEqual({ type: 'session.resumed', sessionId });
+    expect(await t.next()).toEqual({ type: 'session.resumed', sessionId });
   });
 
   it('rejects an incompatible protocol version', async () => {

@@ -114,12 +114,18 @@ class BrowserFallbackApi implements RemoteDeskApi {
     pathOf: () => '',
   };
   async endSession(): Promise<void> {}
+  async setSessionInterrupted(): Promise<void> {}
   async sendSignal(): Promise<void> {}
   onSession(): Unsubscribe {
     return noop;
   }
   async getBannerInfo(): Promise<BannerInfo | null> {
-    return { teacherName: 'Anna', hotkey: 'Ctrl+Alt+Shift+Q', mode: 'control' };
+    return {
+      teacherName: 'Anna',
+      hotkey: 'Ctrl+Alt+Shift+Q',
+      mode: 'control',
+      reconnecting: false,
+    };
   }
   onBannerInfo(): Unsubscribe {
     return noop;

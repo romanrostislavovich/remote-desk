@@ -66,7 +66,7 @@ export class SessionIndicators implements Indicators {
     this.hide();
     const hotkey = HOTKEYS.find((key) => globalShortcut.register(key, this.options.onStop));
     if (!hotkey) return; // show() will refuse
-    this.info = { teacherName, hotkey, mode: 'view-only' };
+    this.info = { teacherName, hotkey, mode: 'view-only', reconnecting: false };
 
     const banner = new BrowserWindow({
       ...OVERLAY,
@@ -96,6 +96,12 @@ export class SessionIndicators implements Indicators {
   setMode(mode: ControlMode): void {
     if (!this.info) return;
     this.info = { ...this.info, mode };
+    this.banner?.webContents.send(IPC.bannerInfoChanged, this.info);
+  }
+
+  setReconnecting(reconnecting: boolean): void {
+    if (!this.info) return;
+    this.info = { ...this.info, reconnecting };
     this.banner?.webContents.send(IPC.bannerInfoChanged, this.info);
   }
 

@@ -11,6 +11,9 @@
 - Connection statistics for the teacher: a quality mark in the toolbar; its menu shows the delay, the packet loss,
   the bitrate, the picture and whether the connection goes through the server. There the teacher also chooses the
   picture quality: automatic (fewer frames on a slow network, text stays sharp), sharpness or smoothness.
+- A short loss of the network (up to 2 minutes, for example a change of Wi-Fi) no longer ends the session: both
+  sides see that the connection is being restored, and a file transfer goes on where it stopped. The student
+  can disconnect at any time, as always. The server keeps such a session for 2 minutes.
 - File manager: after a deletion or a renaming the focus no longer jumps back to the other panel.
 
 ## 0.1.0

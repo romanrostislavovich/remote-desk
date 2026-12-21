@@ -1,11 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ClientMessage, ScreenInfo, ServerMessage } from '@remote-desk/protocol';
+import {
+  SESSION_RECOVERY_MS,
+  type ClientMessage,
+  type ScreenInfo,
+  type ServerMessage,
+} from '@remote-desk/protocol';
 import { OneTimePassword } from '../main/one-time-password';
 import { CONSENT_TIMEOUT_MS, OTP_TIMEOUT_MS, SessionManager } from '../main/session-manager';
 import type { Consent, SessionEvent } from '../shared/api';
 
 const ID = '6f1c0f0e-7a53-4d0a-9d0e-0f6b1f2a3c4d';
 const OTHER_ID = '7f1c0f0e-7a53-4d0a-9d0e-0f6b1f2a3c4d';
+const TOKEN = 'T'.repeat(43);
 
 const LEFT: ScreenInfo = {
   id: '10',
@@ -28,6 +34,7 @@ function setup() {
     prepare: vi.fn(),
     show: vi.fn(async () => undefined as void),
     setMode: vi.fn(),
+    setReconnecting: vi.fn(),
     setScreen: vi.fn(),
     hide: vi.fn(),
   };
@@ -128,10 +135,10 @@ describe('one-time password', () => {
     const { manager, connecting, incoming, otp } = setup();
     const first = otp.value;
     connecting();
-    manager.connectionLost();
+    manager.connectionLost(false);
     expect(otp.value).toBe(first);
     incoming();
-    manager.connectionLost();
+    manager.connectionLost(false);
     expect(otp.value).not.toBe(first);
   });
 
@@ -209,7 +216,7 @@ describe('student session', () => {
 
   it.each([
     ['stop()', (m: SessionManager) => m.stop(), 'student-ended'],
-    ['a lost connection', (m: SessionManager) => m.connectionLost(), 'peer-disconnected'],
+    ['a lost connection', (m: SessionManager) => m.connectionLost(false), 'peer-disconnected'],
   ])('revokes capture and hides the indicators after %s', async (_name, end, reason) => {
     const { manager, events, indicators, incoming } = setup();
     incoming();
@@ -337,7 +344,7 @@ describe('files and clipboard', () => {
     const { manager } = setup();
     manager.request('123456789');
     expect(manager.sharingAllowed).toBe(false);
-    manager.handle({ type: 'session.ready', sessionId: ID, iceServers: [] });
+    manager.handle({ type: 'session.ready', sessionId: ID, iceServers: [], resumeToken: TOKEN });
     expect(manager.sharingAllowed).toBe(true);
     manager.stop();
     expect(manager.sharingAllowed).toBe(false);
@@ -441,8 +448,121 @@ describe('monitors', () => {
   });
 });
 
+describe('recovery after a lost connection to the server', () => {
+  const ready: ServerMessage = {
+    type: 'session.ready',
+    sessionId: ID,
+    iceServers: [],
+    resumeToken: TOKEN,
+  };
+  const resume = { type: 'session.resume', sessionId: ID, resumeToken: TOKEN };
+
+  async function active() {
+    const context = setup();
+    context.connecting();
+    context.manager.handle(ready);
+    expect(context.manager.checkOtp(context.otp.value)).toEqual({ ok: true });
+    await context.manager.respond(CONTROL);
+    return context;
+  }
+
+  it('keeps an active session and takes it back when connected again', async () => {
+    const { manager, sent, events, connection, indicators } = await active();
+    connection.online = false;
+    manager.connectionLost(true);
+    manager.connectionLost(true); // every status change on the way
+    expect(manager.inputAllowed).toBe(true);
+    expect(indicators.hide).not.toHaveBeenCalled();
+    connection.online = true;
+    manager.connectionRestored();
+    expect(sent.at(-1)).toEqual(resume);
+    manager.handle({ type: 'session.resumed', sessionId: ID });
+    expect(events.at(-1)).toEqual({ type: 'resumed' });
+    vi.advanceTimersByTime(SESSION_RECOVERY_MS);
+    expect(manager.captureAllowed).toBe(true);
+  });
+
+  it('releases the input and tells the student while the peer connection is broken', async () => {
+    const { manager, indicators, releaseInput } = await active();
+    releaseInput.mockClear();
+    manager.setInterrupted(true);
+    expect(releaseInput).toHaveBeenCalled();
+    expect(indicators.setReconnecting).toHaveBeenLastCalledWith(true);
+    manager.setInterrupted(false);
+    expect(indicators.setReconnecting).toHaveBeenLastCalledWith(false);
+    expect(manager.inputAllowed).toBe(true);
+  });
+
+  it('gives up after two minutes', async () => {
+    const { manager, events, indicators } = await active();
+    manager.connectionLost(true);
+    vi.advanceTimersByTime(SESSION_RECOVERY_MS - 1);
+    expect(manager.captureAllowed).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(manager.captureAllowed).toBe(false);
+    expect(indicators.hide).toHaveBeenCalled();
+    expect(events.at(-1)).toEqual({ type: 'ended', reason: 'connection-failed' });
+  });
+
+  it('ends a session that is not active yet or was stopped on purpose', async () => {
+    const first = setup();
+    first.incoming();
+    first.manager.handle(ready);
+    first.manager.connectionLost(true);
+    expect(first.events.at(-1)).toEqual({ type: 'ended', reason: 'peer-disconnected' });
+
+    const second = await active();
+    second.manager.connectionLost(false);
+    expect(second.events.at(-1)).toEqual({ type: 'ended', reason: 'peer-disconnected' });
+  });
+
+  it('lets the student end it while offline and tells the server later', async () => {
+    const { manager, sent, connection, indicators } = await active();
+    connection.online = false;
+    manager.connectionLost(true);
+    manager.stop();
+    expect(indicators.hide).toHaveBeenCalled();
+    expect(manager.captureAllowed).toBe(false);
+    connection.online = true;
+    manager.connectionRestored();
+    expect(sent.slice(-2)).toEqual([
+      resume,
+      { type: 'session.end', sessionId: ID, reason: 'student-ended' },
+    ]);
+    sent.length = 0;
+    manager.connectionRestored();
+    expect(sent).toEqual([]);
+  });
+
+  it('does not take back an old session after two minutes', async () => {
+    const { manager, sent, connection } = await active();
+    connection.online = false;
+    manager.stop();
+    vi.advanceTimersByTime(SESSION_RECOVERY_MS);
+    connection.online = true;
+    manager.connectionRestored();
+    expect(sent.filter((m) => m.type === 'session.resume')).toEqual([]);
+  });
+
+  it('works for the teacher too', () => {
+    const { manager, sent, events } = setup();
+    manager.request('123456789');
+    manager.handle(ready);
+    manager.connectionLost(true);
+    manager.connectionRestored();
+    expect(sent.at(-1)).toEqual(resume);
+    manager.handle({ type: 'session.end', sessionId: ID, reason: 'peer-disconnected' });
+    expect(events.at(-1)).toEqual({ type: 'ended', reason: 'peer-disconnected' });
+  });
+});
+
 describe('teacher session', () => {
-  const ready: ServerMessage = { type: 'session.ready', sessionId: ID, iceServers: [] };
+  const ready: ServerMessage = {
+    type: 'session.ready',
+    sessionId: ID,
+    iceServers: [],
+    resumeToken: TOKEN,
+  };
 
   it('requests, relays and never allows capture', () => {
     const { manager, sent, events } = setup();

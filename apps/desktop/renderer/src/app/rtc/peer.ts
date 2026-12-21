@@ -6,6 +6,7 @@ import {
   INPUT_POINTER_CHANNEL,
   KeysChannelEventSchema,
   PointerMoveSchema,
+  SESSION_RECOVERY_MS,
   type AuthOk,
   type ControlMessage,
   type IceServer,
@@ -26,20 +27,35 @@ const VIDEO_QUALITY: Record<VideoQuality, { prefer: RTCDegradationPreference; fp
 };
 /** With more than this waiting, a new pointer position is skipped instead of adding to the lag. */
 const MAX_POINTER_BACKLOG = 16 * 1024;
+/** A short break is common (`disconnected` for a moment); only a longer one is shown and repaired. */
+const INTERRUPTION_GRACE_MS = 2000;
+/** The teacher tries an ICE restart this often while the connection is broken. */
+const RESTART_INTERVAL_MS = 8000;
 
 export interface PeerOptions {
   sessionId: string;
   iceServers: IceServer[];
   relayOnly: boolean;
   send: (message: RtcMessage) => void;
-  /** The connection could not be established or broke for good. */
+  /** The connection could not be established, or was not restored in `SESSION_RECOVERY_MS`. */
   onFailed: () => void;
+  /** The connection has been broken for a moment and is being restored, or works again. */
+  onInterrupted: (interrupted: boolean) => void;
 }
 
-/** What both sides have in common: ICE, ordered processing of signals, failure detection. */
+/**
+ * What both sides have in common: ICE, ordered processing of signals, failure detection. A broken
+ * connection is restored by the teacher with an ICE restart; the data channels survive it, so a
+ * file transfer goes on where it stopped.
+ */
 abstract class Peer {
   protected readonly pc: RTCPeerConnection;
   private closed = false;
+  private connected = false;
+  /** Broken right now: input is not sent, it would arrive late. */
+  protected interrupted = false;
+  private graceTimer: ReturnType<typeof setTimeout> | undefined;
+  private recoveryTimer: ReturnType<typeof setTimeout> | undefined;
   // Signals are applied strictly one after another: ICE candidates need the description first.
   private queue: Promise<void> = Promise.resolve();
 
@@ -62,24 +78,62 @@ abstract class Peer {
       });
     });
     this.pc.addEventListener('connectionstatechange', () => {
-      if (this.pc.connectionState === 'failed') this.fail();
+      const state = this.pc.connectionState;
+      if (state === 'connected') {
+        this.connected = true;
+        this.setInterrupted(false);
+      } else if (state === 'failed' && !this.connected) {
+        this.fail(); // never worked: nothing to restore
+      } else if (state === 'disconnected' || state === 'failed') {
+        this.setInterrupted(true);
+      }
     });
   }
 
   handleSignal(message: RtcMessage): void {
     this.enqueue(() =>
       message.type === 'rtc.ice'
-        ? this.pc.addIceCandidate(message.candidate)
+        ? // One of an earlier ICE restart is refused: not a reason to give up.
+          this.pc
+            .addIceCandidate(message.candidate)
+            .catch((err: unknown) => console.warn('Ignored an ICE candidate', err))
         : this.onDescription(message),
     );
   }
 
   close(): void {
     this.closed = true;
+    this.clearTimers();
     this.pc.close();
   }
 
   protected abstract onDescription(message: RtcMessage & { sdp: string }): Promise<void>;
+
+  /** The break has lasted the grace period (true), or the connection works again (false). */
+  protected onInterruption(_interrupted: boolean): void {
+    // Only the teacher repairs the connection.
+  }
+
+  private setInterrupted(interrupted: boolean): void {
+    if (this.closed || interrupted === this.interrupted) return;
+    this.interrupted = interrupted;
+    this.clearTimers();
+    if (interrupted) {
+      this.graceTimer = setTimeout(() => {
+        this.options.onInterrupted(true);
+        this.onInterruption(true);
+      }, INTERRUPTION_GRACE_MS);
+      this.recoveryTimer = setTimeout(() => this.fail(), SESSION_RECOVERY_MS);
+    } else {
+      this.options.onInterrupted(false);
+      this.onInterruption(false);
+    }
+  }
+
+  private clearTimers(): void {
+    clearTimeout(this.graceTimer);
+    clearTimeout(this.recoveryTimer);
+  }
 
   protected enqueue(task: () => Promise<void>): void {
     this.queue = this.queue
@@ -111,6 +165,7 @@ export class TeacherPeer extends Peer {
   private readonly pointer: RTCDataChannel;
   private readonly keys: RTCDataChannel;
   readonly files: RTCDataChannel;
+  private restartTimer: ReturnType<typeof setInterval> | undefined;
 
   constructor(
     options: PeerOptions & {
@@ -151,6 +206,7 @@ export class TeacherPeer extends Peer {
   }
 
   sendInput(event: InputEvent): void {
+    if (this.interrupted) return;
     const isMove = event.t === 'pm';
     const channel = isMove ? this.pointer : this.keys;
     if (channel.readyState !== 'open') return;
@@ -163,7 +219,43 @@ export class TeacherPeer extends Peer {
     return this.pc.getStats();
   }
 
+  /** The server has the session again: signals get through, so try at once. */
+  reconnect(): void {
+    if (this.interrupted) this.restartIce(true);
+  }
+
+  override close(): void {
+    clearInterval(this.restartTimer);
+    super.close();
+  }
+
+  protected override onInterruption(interrupted: boolean): void {
+    clearInterval(this.restartTimer);
+    if (!interrupted) return;
+    this.restartIce(true);
+    this.restartTimer = setInterval(() => this.restartIce(false), RESTART_INTERVAL_MS);
+  }
+
+  /**
+   * A new offer with new ICE credentials. Without `force`, not while an offer is still waiting for
+   * its answer (its signals may still be on the way through a server that has just come back).
+   */
+  private restartIce(force: boolean): void {
+    this.enqueue(async () => {
+      if (!this.interrupted) return;
+      if (!force && this.pc.signalingState !== 'stable') return;
+      await this.pc.setLocalDescription(await this.pc.createOffer({ iceRestart: true }));
+      this.options.send({
+        type: 'rtc.offer',
+        sessionId: this.options.sessionId,
+        sdp: this.pc.localDescription!.sdp,
+      });
+    });
+  }
+
   protected override async onDescription(message: RtcMessage & { sdp: string }): Promise<void> {
+    // The answer to an offer that a newer one has replaced may come after the newer answer.
+    if (this.pc.signalingState !== 'have-local-offer') return;
     await this.pc.setRemoteDescription({ type: 'answer', sdp: message.sdp });
   }
 }
