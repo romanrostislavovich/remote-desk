@@ -14,6 +14,7 @@ import type { SessionEvent } from '../../../../shared/api';
 import { DesktopApi } from '../core/desktop-api';
 import { FileTransfers } from '../files/file-transfers.service';
 import { summarizeStats, type ConnectionStats, type StatsSample } from '../rtc/connection-stats';
+import { ClipboardImageChannel, reencodePng } from '../rtc/clipboard-image-channel';
 import { TeacherPeer } from '../rtc/peer';
 import { Contacts } from './contacts.service';
 
@@ -101,6 +102,7 @@ export class TeacherSession {
   });
 
   private peer: TeacherPeer | null = null;
+  private clipboardImages: ClipboardImageChannel | null = null;
   /** What the teacher has entered; kept only until it has been sent. */
   private otp: string | null = null;
   /** The student of the last session; stays to make connecting again easier. */
@@ -216,6 +218,9 @@ export class TeacherSession {
           onTrack: (stream) => this.incoming.set(stream),
         });
         this.files.connect(this.peer.files);
+        this.clipboardImages = new ClipboardImageChannel(this.peer.clipboardImages, (png) =>
+          this.applyClipboardImage(png),
+        );
         break;
       case 'signal':
         this.peer?.handleSignal(event.message);
@@ -223,12 +228,17 @@ export class TeacherSession {
       case 'clipboard':
         this.peer?.send({ type: 'clipboard.set', text: event.text });
         break;
+      case 'clipboard-image':
+        this.clipboardImages?.send(event.png);
+        break;
       case 'resumed':
         this.peer?.reconnect();
         break;
       case 'ended':
         this.otp = null;
         this.files.disconnect();
+        this.clipboardImages?.close();
+        this.clipboardImages = null;
         this.peer?.close();
         this.peer = null;
         this.incoming.set(null);
@@ -247,6 +257,12 @@ export class TeacherSession {
       case 'file-activity':
         break;
     }
+  }
+
+  /** Main applies it only while the clipboard is shared. */
+  private async applyClipboardImage(png: Uint8Array): Promise<void> {
+    const clean = await reencodePng(png);
+    if (clean) await this.api.applyClipboardImage(clean);
   }
 
   private sendOtp(): void {

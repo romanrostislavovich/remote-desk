@@ -1,4 +1,5 @@
 import {
+  CLIPBOARD_IMAGE_CHANNEL,
   CONTROL_CHANNEL,
   ControlMessageSchema,
   FILES_CHANNEL,
@@ -165,6 +166,7 @@ export class TeacherPeer extends Peer {
   private readonly pointer: RTCDataChannel;
   private readonly keys: RTCDataChannel;
   readonly files: RTCDataChannel;
+  readonly clipboardImages: RTCDataChannel;
   private restartTimer: ReturnType<typeof setInterval> | undefined;
 
   constructor(
@@ -188,6 +190,7 @@ export class TeacherPeer extends Peer {
     });
     this.keys = this.pc.createDataChannel(INPUT_KEYS_CHANNEL);
     this.files = this.pc.createDataChannel(FILES_CHANNEL);
+    this.clipboardImages = this.pc.createDataChannel(CLIPBOARD_IMAGE_CHANNEL);
     this.pc.addTransceiver('video', { direction: 'recvonly' });
     this.pc.addEventListener('track', ({ track }) => options.onTrack(new MediaStream([track])));
 
@@ -276,6 +279,7 @@ export class StudentPeer extends Peer {
       /** Messages of the teacher. Not filtered here: the main process checks the permissions. */
       onControl: (message: ControlMessage) => void;
       onFiles: (channel: RTCDataChannel) => void;
+      onClipboardImages: (channel: RTCDataChannel) => void;
       /** Not filtered here: the main process checks the permission for every event. */
       onInput: (event: InputEvent) => void;
     },
@@ -294,6 +298,7 @@ export class StudentPeer extends Peer {
         return;
       }
       if (channel.label === FILES_CHANNEL) return options.onFiles(channel);
+      if (channel.label === CLIPBOARD_IMAGE_CHANNEL) return options.onClipboardImages(channel);
       if (channel.label !== CONTROL_CHANNEL) return channel.close();
       listen((data) => {
         const message = parse(ControlMessageSchema, data);

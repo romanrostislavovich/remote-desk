@@ -104,6 +104,7 @@ class BrowserFallbackApi implements RemoteDeskApi {
   sendInput(): void {}
   async enableClipboard(): Promise<void> {}
   async applyClipboard(): Promise<void> {}
+  async applyClipboardImage(): Promise<void> {}
   readonly files: FilesApi = {
     run: async () => NO_FILES,
     openReader: async () => NO_FILES,

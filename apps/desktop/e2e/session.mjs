@@ -622,7 +622,15 @@ async function checkClipboard({ s, t, request, picture, ended }) {
           globalThis.controlChannel = this;
           sentMessages.push(String(data));
         }
+        if (this.label === 'clipboard-image' && typeof data === 'string') sentMessages.push(data);
         return send.call(this, data);
+      };
+      // The teacher creates it.
+      const create = RTCPeerConnection.prototype.createDataChannel;
+      RTCPeerConnection.prototype.createDataChannel = function (label, options) {
+        const channel = create.call(this, label, options);
+        if (label === 'clipboard-image') globalThis.imageChannel = channel;
+        return channel;
       };
     })()`);
   }
@@ -662,6 +670,50 @@ async function checkClipboard({ s, t, request, picture, ended }) {
     () => powershell('Get-Clipboard') === 'from the teacher',
   );
   step('the clipboard is shared only while it is switched on');
+
+  // Windows Forms needs a single-threaded apartment for the clipboard.
+  const forms = (command) =>
+    execFileSync(
+      'powershell',
+      [
+        '-NoProfile',
+        '-STA',
+        '-Command',
+        `Add-Type -AssemblyName System.Windows.Forms, System.Drawing; ${command}`,
+      ],
+      { encoding: 'utf8' },
+    ).trim();
+  const imageSize = () =>
+    forms('$i = [Windows.Forms.Clipboard]::GetImage(); if ($i) { "$($i.Width)x$($i.Height)" }');
+  forms(
+    '$b = New-Object Drawing.Bitmap 64, 48; ' +
+      '[Drawing.Graphics]::FromImage($b).Clear([Drawing.Color]::Teal); ' +
+      '[Windows.Forms.Clipboard]::SetImage($b)',
+  );
+  await until(
+    'the image to be sent',
+    async () => (await sent(s, 'image.start')) || (await sent(t, 'image.start')),
+  );
+
+  // From the teacher: a PNG of 30×20, sent the way the app sends one.
+  await t.eval(`(async () => {
+    const canvas = new OffscreenCanvas(30, 20);
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#c00';
+    context.fillRect(0, 0, 30, 20);
+    const png = new Uint8Array(await (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer());
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', png));
+    const sha256 = [...digest].map((b) => b.toString(16).padStart(2, '0')).join('');
+    const id = 4242;
+    imageChannel.send(JSON.stringify({ type: 'image.start', id, bytes: png.length, sha256 }));
+    const piece = new Uint8Array(4 + png.length);
+    new DataView(piece.buffer).setUint32(0, id);
+    piece.set(png, 4);
+    imageChannel.send(piece.buffer);
+    imageChannel.send(JSON.stringify({ type: 'image.end', id }));
+  })()`);
+  await until('the image in the clipboard', () => imageSize() === '30x20');
+  step('copied images are shared too');
 
   await t.click('Disconnect');
   await ended();
