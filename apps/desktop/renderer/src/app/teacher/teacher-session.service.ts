@@ -6,6 +6,7 @@ import type {
   InputEvent,
   Obstacle,
   Os,
+  PointerMessage,
   ScreenInfo,
   SessionEndReason,
   VideoQuality,
@@ -198,6 +199,13 @@ export class TeacherSession {
     this.peer?.sendInput(event);
   }
 
+  /** Not while reconnecting: an old dot or stroke would show up late. */
+  sendPointer(message: PointerMessage): void {
+    const { phase, mode, reconnecting } = this.current();
+    if (phase !== 'active' || mode !== 'control' || reconnecting) return;
+    this.peer?.send(message);
+  }
+
   private onEvent(event: SessionEvent): void {
     if (this.current().phase === 'idle') return; // a student session, not ours
     switch (event.type) {
@@ -335,6 +343,9 @@ export class TeacherSession {
       case 'screens.select':
       case 'screens.get-thumbnails':
       case 'video.quality':
+      case 'pointer.laser':
+      case 'pointer.stroke':
+      case 'pointer.hide':
         break; // only the teacher sends them
     }
   }

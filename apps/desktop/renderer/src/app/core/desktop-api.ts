@@ -116,6 +116,7 @@ class BrowserFallbackApi implements RemoteDeskApi {
   };
   async endSession(): Promise<void> {}
   async setSessionInterrupted(): Promise<void> {}
+  showPointer(): void {}
   async sendSignal(): Promise<void> {}
   onSession(): Unsubscribe {
     return noop;

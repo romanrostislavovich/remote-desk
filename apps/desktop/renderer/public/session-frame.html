@@ -1,12 +1,13 @@
 <!doctype html>
-<!-- Click-through overlay shown around every monitor while a session is active.
-     Colors mirror the rd-session tokens in src/styles.scss. No text, so no translations. -->
+<!-- Click-through overlay shown around every monitor while a session is active. It also shows the
+     teacher's pointer (session-frame.js). Colors mirror the rd-session tokens in src/styles.scss.
+     No text, so no translations. -->
 <html>
   <head>
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; style-src 'unsafe-inline'"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'"
     />
     <title>RemoteDesk</title>
     <style>
@@ -29,5 +30,7 @@
       }
     </style>
   </head>
-  <body></body>
+  <body>
+    <script src="session-frame.js"></script>
+  </body>
 </html>

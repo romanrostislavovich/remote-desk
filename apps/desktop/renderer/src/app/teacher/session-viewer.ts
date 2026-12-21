@@ -20,6 +20,7 @@ import { SettingsService } from '../core/settings.service';
 import { FileManager } from '../files/file-manager';
 import { FileTransfers } from '../files/file-transfers.service';
 import { InputCapture } from './input-capture';
+import { PointerTool } from './pointer-tool';
 import { shouldSwapModifiers } from './input-mapping';
 import { TeacherSession } from './teacher-session.service';
 
@@ -65,6 +66,8 @@ export class SessionViewer {
 
   protected readonly controlling = computed(() => this.session.state().mode === 'control');
   private readonly filesRequested = signal(false);
+  /** The mouse over the picture is a pointer instead of input. */
+  protected readonly pointing = signal(false);
   /** The file manager covers the picture; the mouse and the keyboard belong to it then. */
   protected readonly filesOpen = computed(() => this.filesRequested() && this.controlling());
   protected readonly transferring = computed(() =>
@@ -95,11 +98,24 @@ export class SessionViewer {
   private readonly modifierMapping = computed(() => this.settings().modifierMapping);
 
   constructor() {
+    // Back to control: with the mouse and the keyboard, not with the pointer.
+    effect(() => {
+      if (!this.controlling()) this.pointing.set(false);
+    });
     effect((onCleanup) => {
       const app = this.app.value();
       const screenId = this.activeScreenId();
       if (!app || !this.controlling() || !this.hasPicture() || !screenId) return;
       if (this.filesOpen()) return;
+      if (this.pointing()) {
+        const tool = new PointerTool(this.video().nativeElement, {
+          send: (message) => this.session.sendPointer(message),
+          screenId,
+          onExit: () => this.pointing.set(false),
+        });
+        onCleanup(() => tool.stop());
+        return;
+      }
       const capture = new InputCapture(this.video().nativeElement, {
         send: (event) => this.session.sendInput(event),
         screenId,
@@ -112,6 +128,11 @@ export class SessionViewer {
 
   protected megabits(kbps: number): string {
     return (kbps / 1000).toFixed(1);
+  }
+
+  protected togglePointer(): void {
+    this.pointing.update((on) => !on);
+    this.focusVideo();
   }
 
   protected toggleFiles(): void {

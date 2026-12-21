@@ -54,4 +54,9 @@ export default tseslint.config(
     extends: [js.configs.recommended],
     languageOptions: { globals: { ...globals.node } },
   },
+  {
+    // Plain scripts of pages that are loaded as they are.
+    files: ['apps/desktop/renderer/public/**/*.js'],
+    languageOptions: { globals: { ...globals.browser } },
+  },
 );

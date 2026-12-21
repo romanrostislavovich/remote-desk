@@ -25,6 +25,7 @@ import {
   OtpSchema,
   RtcMessageSchema,
   ScreenIdSchema,
+  PointerMessageSchema,
   SessionEndReasonSchema,
 } from '@remote-desk/protocol';
 import {
@@ -464,6 +465,11 @@ function registerIpc(
     if (!isMain(event) || !sessions.inputAllowed) return;
     const parsed = InputEventSchema.safeParse(payload);
     if (parsed.success) input.handle(parsed.data);
+  });
+  ipcMain.on(IPC.showPointer, (event, payload: unknown) => {
+    if (!isMain(event)) return;
+    const parsed = PointerMessageSchema.safeParse(payload);
+    if (parsed.success) sessions.showPointer(parsed.data);
   });
   const handleMain = (channel: string, handler: (payload: unknown) => unknown): void =>
     handle(channel, isMain, handler);

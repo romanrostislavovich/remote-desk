@@ -113,3 +113,11 @@ video {
     background: var(--mat-sys-error);
   }
 }
+
+.pointer-toggle.active {
+  background: var(--mat-sys-secondary-container);
+}
+
+video.pointing {
+  cursor: crosshair;
+}

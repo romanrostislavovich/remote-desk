@@ -14,6 +14,7 @@ import {
   ElevationSchema,
   ObstacleMessageSchema,
 } from './system.js';
+import { PointerHideSchema, PointerLaserSchema, PointerStrokeSchema } from './pointer.js';
 import { VideoQualityMessageSchema } from './video.js';
 
 /** Label of the reliable, ordered data channel that carries `ControlMessage`s. */
@@ -59,6 +60,9 @@ export const ControlMessageSchema = z.discriminatedUnion('type', [
   ElevationRequestSchema,
   ElevationDeclinedSchema,
   VideoQualityMessageSchema,
+  PointerLaserSchema,
+  PointerStrokeSchema,
+  PointerHideSchema,
 ]);
 
 export type AuthOk = z.infer<typeof AuthOkSchema>;

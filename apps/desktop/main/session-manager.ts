@@ -2,6 +2,7 @@ import {
   SESSION_RECOVERY_MS,
   type ClientMessage,
   type ControlMode,
+  type PointerMessage,
   type RtcMessage,
   type ScreenInfo,
   type ServerMessage,
@@ -22,6 +23,8 @@ export interface Indicators {
   setMode(mode: ControlMode): void;
   /** The connection to the teacher is broken and being restored, or works again. */
   setReconnecting(reconnecting: boolean): void;
+  /** The teacher's pointer on the monitor that they see. */
+  showPointer(message: PointerMessage): void;
   /** Marks the monitor that the teacher sees. */
   setScreen(screenId: string): void;
   hide(): void;
@@ -239,6 +242,16 @@ export class SessionManager {
     }
     this.options.indicators.setMode(mode);
     return mode;
+  }
+
+  /**
+   * Student: the teacher's pointer. Like input, only while the teacher controls, and only on the
+   * monitor in their picture; it is drawn over the screen and never reaches other programs.
+   */
+  showPointer(message: PointerMessage): void {
+    if (!this.inputAllowed) return;
+    if (message.type !== 'pointer.hide' && message.screenId !== this.activeScreenId) return;
+    this.options.indicators.showPointer(message);
   }
 
   /**

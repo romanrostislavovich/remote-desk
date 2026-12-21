@@ -125,6 +125,8 @@
     "clipboardOff": "Clipboard (off by the student)",
     "askElevation": "Ask for administrator rights",
     "secureDesktop": "The student sees a Windows prompt or the lock screen. It cannot be shown here: ask them to answer it themselves.",
+    "pointer": "Pointer",
+    "pointerHint": "Show on the student's screen instead of controlling: move to point, drag to draw. Esc returns the control.",
     "connection": {
       "measuring": "Connection…",
       "good": "Good connection",

@@ -4,7 +4,7 @@ import {
   screen,
   type BrowserWindowConstructorOptions,
 } from 'electron';
-import type { ControlMode } from '@remote-desk/protocol';
+import type { ControlMode, PointerMessage } from '@remote-desk/protocol';
 import { IPC, type BannerInfo } from '../shared/api';
 import { clampBanner, initialBannerBounds } from './banner-position';
 import type { Indicators } from './session-manager';
@@ -94,6 +94,7 @@ export class SessionIndicators implements Indicators {
   }
 
   setMode(mode: ControlMode): void {
+    if (mode !== 'control') this.clearPointer();
     if (!this.info) return;
     this.info = { ...this.info, mode };
     this.banner?.webContents.send(IPC.bannerInfoChanged, this.info);
@@ -106,11 +107,37 @@ export class SessionIndicators implements Indicators {
   }
 
   setScreen(screenId: string): void {
+    if (screenId !== this.activeScreen) this.clearPointer();
     this.activeScreen = screenId;
     for (const frame of this.frames) {
       // A frame that is still loading gets its style when it is ready.
       if (frame.window.webContents.isLoading()) continue;
       this.styleFrame(frame).catch(() => undefined); // closed in the meantime
+    }
+  }
+
+  /** Drawn by session-frame.js in the frame of that monitor; the numbers are checked already. */
+  showPointer(message: PointerMessage): void {
+    if (message.type === 'pointer.hide') {
+      this.runInFrames(this.frames, 'rdPointer.hide()');
+      return;
+    }
+    const frames = this.frames.filter(({ screenId }) => screenId === message.screenId);
+    const call =
+      message.type === 'pointer.laser'
+        ? `rdPointer.laser(${message.x}, ${message.y})`
+        : `rdPointer.stroke(${message.stroke}, ${JSON.stringify(message.points)}, ${message.end})`;
+    this.runInFrames(frames, call);
+  }
+
+  private clearPointer(): void {
+    this.runInFrames(this.frames, 'rdPointer.clear()');
+  }
+
+  private runInFrames(frames: { window: BrowserWindow }[], code: string): void {
+    for (const { window } of frames) {
+      if (window.isDestroyed() || window.webContents.isLoading()) continue;
+      window.webContents.executeJavaScript(`window.rdPointer && ${code}`).catch(() => undefined);
     }
   }
 

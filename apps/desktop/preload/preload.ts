@@ -63,6 +63,7 @@ const api: RemoteDeskApi = {
   endSession: (reason) => ipcRenderer.invoke(IPC.endSession, reason),
   setSessionInterrupted: (interrupted) =>
     ipcRenderer.invoke(IPC.setSessionInterrupted, interrupted),
+  showPointer: (message) => ipcRenderer.send(IPC.showPointer, message),
   sendSignal: (message) => ipcRenderer.invoke(IPC.sendSignal, message),
   onSession: (listener) => subscribe(IPC.sessionEvent, listener),
 

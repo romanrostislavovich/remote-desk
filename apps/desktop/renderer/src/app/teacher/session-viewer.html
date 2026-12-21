@@ -15,6 +15,18 @@
         <button
           mat-stroked-button
           type="button"
+          class="pointer-toggle"
+          [class.active]="pointing()"
+          [attr.aria-pressed]="pointing()"
+          [disabled]="filesOpen()"
+          [title]="t('viewer.pointerHint')"
+          (click)="togglePointer()"
+        >
+          {{ t('viewer.pointer') }}
+        </button>
+        <button
+          mat-stroked-button
+          type="button"
           [attr.aria-pressed]="filesOpen()"
           (click)="toggleFiles()"
         >
@@ -175,6 +187,7 @@
       [srcObject]="session.stream()"
       [attr.aria-label]="t('viewer.video')"
       [style.width.px]="cssWidth()"
+      [class.pointing]="pointing() && controlling()"
       (resize)="onVideoResize(video)"
     ></video>
   </div>

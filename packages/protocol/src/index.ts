@@ -11,3 +11,4 @@ export * from './clipboard.js';
 export * from './files.js';
 export * from './health.js';
 export * from './video.js';
+export * from './pointer.js';

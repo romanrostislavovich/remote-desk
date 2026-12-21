@@ -181,6 +181,15 @@ export class Stand {
           }),
         );
       },
+      /** The frame of the monitor that the teacher sees; it also draws the pointer. */
+      brightFrame: async () => {
+        const list = await (await fetch(`http://127.0.0.1:${debugPort}/json`)).json();
+        for (const { id } of list.filter((t) => t.url.includes('session-frame'))) {
+          const page = await Page.attach(debugPort, (_url, target) => target.id === id);
+          if (await page.eval(`!document.body.classList.contains('idle')`)) return page;
+        }
+        throw new Error('No bright frame');
+      },
       /** Number of indicator windows: the banner and one frame per monitor. */
       overlays: async () => {
         const list = await (await fetch(`http://127.0.0.1:${debugPort}/json`)).json();
