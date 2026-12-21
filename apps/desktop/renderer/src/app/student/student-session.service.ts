@@ -34,6 +34,8 @@ export interface StudentSessionState {
   serviceActive: boolean;
   /** What the teacher did with the files, the newest first. Also shown after the session. */
   activity: FileActivity[];
+  /** The connection to the teacher is broken and being restored. */
+  reconnecting: boolean;
   /** Why the previous session ended; shown until the next one. */
   endReason: SessionEndReason | null;
 }
@@ -49,6 +51,7 @@ const IDLE: StudentSessionState = {
   elevationAsked: false,
   serviceActive: false,
   activity: [],
+  reconnecting: false,
   endReason: null,
 };
 const MAX_FRAME_RATE = 30;
@@ -371,6 +374,10 @@ export class StudentSession {
           relayOnly: event.relayOnly,
           send: (message) => void this.api.sendSignal(message),
           onFailed: () => void this.api.endSession('connection-failed'),
+          onInterrupted: (reconnecting) => {
+            this.current.update((s) => ({ ...s, reconnecting }));
+            void this.api.setSessionInterrupted(reconnecting);
+          },
           onControl: (message) => this.onControl(peer, message),
           onFiles: (channel) => (this.files = new FileServer(channel, this.api.files)),
           onInput: (input) => this.api.sendInput(input),
@@ -412,6 +419,8 @@ export class StudentSession {
           activity: [event.activity, ...s.activity].slice(0, MAX_ACTIVITY),
         }));
         break;
+      case 'resumed':
+        break; // the teacher restores the peer connection
       case 'ended':
         this.auth = null;
         this.capturedId = null;

@@ -9,6 +9,8 @@ import {
   SessionIncomingSchema,
   SessionReadySchema,
   SessionRequestSchema,
+  SessionResumedSchema,
+  SessionResumeSchema,
 } from './session.js';
 
 /** Size of the address book. */
@@ -63,6 +65,7 @@ export const ClientMessageSchema = z.union([
   DeviceStatusSchema,
   SessionRequestSchema,
   SessionEndSchema,
+  SessionResumeSchema,
   RtcMessageSchema,
 ]);
 /** Messages the server may send to a client. Extended phase by phase. */
@@ -73,6 +76,7 @@ export const ServerMessageSchema = z.discriminatedUnion('type', [
   SessionIncomingSchema,
   SessionReadySchema,
   SessionEndSchema,
+  SessionResumedSchema,
   RtcOfferSchema,
   RtcAnswerSchema,
   RtcIceSchema,

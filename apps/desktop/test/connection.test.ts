@@ -46,6 +46,7 @@ describe('ConnectionManager', () => {
   let settings: SettingsStore;
   let states: ConnectionState[];
   const onLost = vi.fn();
+  const onOnline = vi.fn();
 
   const status = (): string => states.at(-1)?.status ?? 'none';
   const socket = async (index: number): Promise<FakeSocket> => {
@@ -58,6 +59,7 @@ describe('ConnectionManager', () => {
     FakeSocket.all = [];
     states = [];
     onLost.mockClear();
+    onOnline.mockClear();
     settings = new SettingsStore(dir);
     manager = new ConnectionManager({
       settings,
@@ -66,6 +68,7 @@ describe('ConnectionManager', () => {
       onState: (state) => states.push(state),
       onMessage: () => undefined,
       onLost,
+      onOnline,
       createSocket: (url) => new FakeSocket(url) as unknown as WebSocket,
     });
   });
@@ -97,19 +100,25 @@ describe('ConnectionManager', () => {
     });
   });
 
-  it('ends the session and reconnects when the connection drops', async () => {
+  it('lets the session wait and reconnects when the connection drops', async () => {
     await manager.restart();
     await (
       await socket(0)
     ).hello;
     FakeSocket.all[0]!.receive({ type: 'hello.ok' });
+    expect(onOnline).toHaveBeenCalledTimes(1);
     onLost.mockClear();
     FakeSocket.all[0]!.drop();
     expect(status()).toBe('offline');
-    expect(onLost).toHaveBeenCalled();
+    expect(onLost).toHaveBeenCalledWith(true);
     await (
       await socket(1)
     ).hello;
+    FakeSocket.all[1]!.receive({ type: 'hello.ok' });
+    expect(onOnline).toHaveBeenCalledTimes(2);
+    onLost.mockClear();
+    manager.stop();
+    expect(onLost).toHaveBeenCalledWith(false);
   });
 
   it('asks the teacher for a name and a key before connecting', async () => {

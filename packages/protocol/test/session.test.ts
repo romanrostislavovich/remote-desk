@@ -15,12 +15,14 @@ import {
 
 const roundTrip = <T>(value: T): unknown => JSON.parse(JSON.stringify(value));
 const sessionId = '6f1c0f0e-7a53-4d0a-9d0e-0f6b1f2a3c4d';
+const resumeToken = 'A'.repeat(42) + '_';
 
 describe('session schemas', () => {
   it('round-trips client messages', () => {
     const messages: ClientMessage[] = [
       { type: 'session.request', deviceId: '123456789' },
       { type: 'session.end', sessionId, reason: 'declined' },
+      { type: 'session.resume', sessionId, resumeToken },
       { type: 'rtc.offer', sessionId, sdp: 'v=0' },
       { type: 'rtc.answer', sessionId, sdp: 'v=0' },
       {
@@ -39,7 +41,9 @@ describe('session schemas', () => {
         type: 'session.ready',
         sessionId,
         iceServers: [{ urls: ['turn:example.com:3478'], username: 'u', credential: 'c' }],
+        resumeToken,
       },
+      { type: 'session.resumed', sessionId },
       { type: 'session.end', sessionId, reason: 'peer-disconnected' },
     ];
     for (const msg of messages) expect(ServerMessageSchema.parse(roundTrip(msg))).toEqual(msg);
@@ -51,12 +55,15 @@ describe('session schemas', () => {
       { type: 'session.end', sessionId, reason: 'because' },
       { type: 'rtc.offer', sessionId: 'nope', sdp: 'v=0' },
       { type: 'rtc.offer', sessionId, sdp: 'x'.repeat(200_001) },
+      { type: 'session.resume', sessionId, resumeToken: 'short' },
+      { type: 'session.resume', sessionId, resumeToken: resumeToken.slice(1) + '=' },
     ];
     for (const msg of invalid) expect(ClientMessageSchema.safeParse(msg).success).toBe(false);
   });
 
   it('only lets ICE server urls through', () => {
-    const msg = { type: 'session.ready', sessionId, iceServers: [{ urls: ['https://evil.test'] }] };
+    const iceServers = [{ urls: ['https://evil.test'] }];
+    const msg = { type: 'session.ready', sessionId, iceServers, resumeToken };
     expect(ServerMessageSchema.safeParse(msg).success).toBe(false);
   });
 });

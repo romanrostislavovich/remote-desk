@@ -8,6 +8,16 @@ describe('loadConfig', () => {
     expect(loadConfig({ TEACHER_KEY })).toMatchObject({ host: '0.0.0.0', port: 8080 });
   });
 
+  it('waits two minutes for a lost side, less only in tests', () => {
+    expect(loadConfig({ TEACHER_KEY }).sessionRecoveryMs).toBe(120_000);
+    expect(loadConfig({ TEACHER_KEY, SESSION_RECOVERY_SECONDS: '5' }).sessionRecoveryMs).toBe(5000);
+    for (const value of ['0', '121', '1.5', 'x']) {
+      expect(() => loadConfig({ TEACHER_KEY, SESSION_RECOVERY_SECONDS: value })).toThrow(
+        /SESSION_RECOVERY_SECONDS/,
+      );
+    }
+  });
+
   it('rejects an invalid port', () => {
     expect(() => loadConfig({ TEACHER_KEY, PORT: 'abc' })).toThrow(/Invalid PORT/);
   });

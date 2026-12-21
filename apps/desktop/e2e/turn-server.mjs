@@ -100,6 +100,8 @@ export async function startTurnServer({ address, port, secret }) {
   const allocations = new Map();
   const stats = { relayedBytes: 0 };
   let closed = false;
+  /** Drops every packet, as a network that has gone away. */
+  let blocked = false;
 
   /** The key if the request is signed with a password made from our secret and not expired. */
   const authenticate = (message, { attributes, integrityAt }) => {
@@ -127,7 +129,7 @@ export async function startTurnServer({ address, port, secret }) {
     }
     const allocation = { socket, channels: new Map(), peers: new Map(), permissions: new Set() };
     socket.on('message', (data, from) => {
-      if (!allocation.permissions.has(from.address)) return;
+      if (blocked || !allocation.permissions.has(from.address)) return;
       stats.relayedBytes += data.length;
       const channel = allocation.peers.get(`${from.address}:${from.port}`);
       let packet;
@@ -219,7 +221,7 @@ export async function startTurnServer({ address, port, secret }) {
   };
 
   server.on('message', (message, client) => {
-    if (message.length < 4) return;
+    if (blocked || message.length < 4) return;
     const name = `${client.address}:${client.port}`;
     const first = message.readUInt16BE(0);
     if (first >= 0x4000) {
@@ -233,6 +235,9 @@ export async function startTurnServer({ address, port, secret }) {
 
   return {
     stats,
+    block(on) {
+      blocked = on;
+    },
     close() {
       closed = true;
       for (const { socket } of allocations.values()) socket.close();

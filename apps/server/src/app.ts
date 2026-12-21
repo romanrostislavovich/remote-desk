@@ -1,7 +1,7 @@
 import type { IncomingMessage } from 'node:http';
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import { WebSocketServer } from 'ws';
-import { PROTOCOL_VERSION, type HealthResponse } from '@remote-desk/protocol';
+import { PROTOCOL_VERSION, SESSION_RECOVERY_MS, type HealthResponse } from '@remote-desk/protocol';
 import { DeviceRegistry } from './device-registry.js';
 import type { TurnConfig } from './ice-servers.js';
 import { SignalingHub } from './signaling-hub.js';
@@ -12,6 +12,7 @@ export interface AppConfig {
   dbPath: string;
   trustProxy?: boolean;
   turn?: TurnConfig | null;
+  sessionRecoveryMs?: number;
 }
 
 const MAX_MESSAGE_BYTES = 256 * 1024;
@@ -30,6 +31,7 @@ export function buildApp(config: AppConfig, options: FastifyServerOptions = {}):
     registry,
     teacherKey: config.teacherKey,
     turn: config.turn ?? null,
+    sessionRecoveryMs: config.sessionRecoveryMs ?? SESSION_RECOVERY_MS,
     log: app.log,
   });
   const wss = new WebSocketServer({

@@ -1,3 +1,4 @@
+import { SESSION_RECOVERY_MS } from '@remote-desk/protocol';
 import type { TurnConfig } from './ice-servers.js';
 
 export interface ServerConfig {
@@ -13,6 +14,8 @@ export interface ServerConfig {
   trustProxy: boolean;
   /** Null: only direct connections, which is enough inside one network. */
   turn: TurnConfig | null;
+  /** How long a session waits for a side that has lost the connection. */
+  sessionRecoveryMs: number;
 }
 
 const MIN_TEACHER_KEY_LENGTH = 16;
@@ -36,7 +39,18 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     dbPath: env.DB_PATH ?? 'data/remote-desk.sqlite',
     trustProxy: env.TRUST_PROXY === 'true',
     turn: loadTurn(env),
+    sessionRecoveryMs: loadRecovery(env),
   };
+}
+
+/** `SESSION_RECOVERY_SECONDS` is for tests; the apps give up after `SESSION_RECOVERY_MS` anyway. */
+function loadRecovery(env: NodeJS.ProcessEnv): number {
+  if (env.SESSION_RECOVERY_SECONDS === undefined) return SESSION_RECOVERY_MS;
+  const seconds = Number(env.SESSION_RECOVERY_SECONDS);
+  if (!Number.isInteger(seconds) || seconds < 1 || seconds > SESSION_RECOVERY_MS / 1000) {
+    throw new Error(`Invalid SESSION_RECOVERY_SECONDS: ${env.SESSION_RECOVERY_SECONDS}`);
+  }
+  return seconds * 1000;
 }
 
 function loadTurn(env: NodeJS.ProcessEnv): TurnConfig | null {

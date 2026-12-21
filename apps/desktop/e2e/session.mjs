@@ -8,7 +8,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { createServer, connect } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import { join, relative } from 'node:path';
 import { packaged, sleep, Stand, until } from './harness.mjs';
@@ -39,7 +40,11 @@ async function run() {
   await stand.startServer(PORT, TEACHER_KEY, {
     TURN_URLS: `turn:${ADDRESS}:${TURN_PORT}?transport=udp`,
     TURN_SECRET,
+    // Long enough for the recovery check, short enough for the check of a crash.
+    SESSION_RECOVERY_SECONDS: '40',
   });
+  const proxy = await startProxy(PORT);
+  stand.onClose(() => proxy.close());
   const student = await stand.startApp('student');
   const teacher = await stand.startApp('teacher');
   const s = student.page;
@@ -80,9 +85,9 @@ async function run() {
     await page.click('Connect');
     await s.hasText('wants to connect to your computer');
   };
-  const picture = () =>
+  const picture = (page = t) =>
     until('the picture', () =>
-      t.eval(`(() => {
+      page.eval(`(() => {
         const v = document.querySelector('video');
         return v?.videoWidth ? { width: v.videoWidth, height: v.videoHeight } : null;
       })()`),
@@ -142,7 +147,10 @@ async function run() {
   await s.click('View only');
   await picture();
   teacher.child.kill();
-  await s.hasText('The connection was lost');
+  // A crash looks like a lost connection: the session waits for the teacher a while.
+  await s.hasText('The connection to the teacher is lost');
+  const lost = `document.body.innerText.includes('The connection was lost')`;
+  await until('the server to give up', () => s.eval(lost), 60_000);
   await ended();
   step('a crash of the teacher app ends the session');
 
@@ -150,6 +158,13 @@ async function run() {
   await sleep(1000);
   const relayed = (await stand.startApp('teacher', ['--force-relay'])).page;
   await relayed.hasText('Connected to the server');
+  // Through a proxy that can take the teacher's network away.
+  await relayed.fill('serverUrl', `ws://127.0.0.1:${proxy.port}`);
+  await relayed.click('Save');
+  await until('the connection through the proxy', async () => {
+    const { status } = await relayed.eval('remoteDesk.getConnection()');
+    return proxy.connected && status === 'online';
+  });
   // The student was added to the address book by the first session.
   await relayed.hasText('online · ' + deviceId);
   await relayed.eval(`document.querySelector('.contact .main').click()`);
@@ -165,6 +180,8 @@ async function run() {
   await relayed.click('Disconnect');
   await ended();
   step('a session through the TURN relay');
+
+  await checkRecovery({ student, s, t: relayed, request, picture, ended, turn, proxy });
 
   await checkElevation({ student, s, t: relayed, request, deviceId });
 }
@@ -387,25 +404,89 @@ function contents(folder) {
     .sort();
 }
 
-async function checkFiles({ s, t, request, picture, ended }) {
-  const mine = stand.folder('teacher');
-  const theirs = stand.folder('student');
-  const project = join(mine, 'Проєкт 🦔');
-  mkdirSync(join(project, 'src', 'empty'), { recursive: true });
-  writeFileSync(join(project, 'big.bin'), randomBytes(50 * 1024 * 1024));
-  for (let i = 0; i < 300; i++) writeFileSync(join(project, 'src', `${i}.ts`), `// ${i}`);
-  writeFileSync(join(mine, 'huge.bin'), Buffer.alloc(600 * 1024 * 1024));
+/**
+ * The teacher's network goes away for a while in the middle of a file transfer: the server, the
+ * TURN relay and so the student are out of reach. The session waits, and the transfer goes on.
+ */
+async function checkRecovery({ student, s, t, request, picture, ended, turn, proxy }) {
+  const mine = stand.folder('teacher-recovery');
+  const theirs = stand.folder('student-recovery');
+  const data = randomBytes(120 * 1024 * 1024);
+  writeFileSync(join(mine, 'recovery.bin'), data);
 
-  await request();
-  await s.hasText('delete any files on this computer');
-  const refused = await s.eval(`remoteDesk.files.run({ op: 'list', path: '' })`);
-  assert.deepEqual(refused, { ok: false, code: 'not-allowed' });
+  await request(t);
   await s.click('Allow control');
-  await picture();
+  await picture(t);
   await t.click('Files');
+  const { LOCAL, REMOTE, open, select, press, finished } = filePanels(t);
+  await open(LOCAL, mine);
+  await open(REMOTE, theirs);
+  await select(LOCAL, 'recovery.bin');
+  await press('F5');
+  const received = () => {
+    const part = readdirSync(theirs).find((name) => name.endsWith('.rdpart'));
+    return part ? statSync(join(theirs, part)).size : 0;
+  };
+  await until('a part of the file', () => received() > 4 * 1024 * 1024);
 
-  const panel = (side) => `document.querySelectorAll('rd-file-panel')[${side}]`;
+  turn.block(true);
+  proxy.block(true);
+  await t.hasText('The connection to the student is lost');
+  await s.hasText('The connection to the teacher is lost');
+  await (await student.banner()).hasText('Connection to Anna lost');
+  assert.ok(received() < data.length, 'The transfer was over before the network went away');
+  turn.block(false);
+  proxy.block(false);
+
+  await finished('Done, files: 1');
+  assert.ok(readFileSync(join(theirs, 'recovery.bin')).equals(data), 'The file is damaged');
+  assert.ok(!(await t.eval(`document.body.innerText.includes('The connection to the student')`)));
+  await t.click('Disconnect');
+  await ended();
+  step('the session and a file transfer survive the loss of the network');
+}
+
+/** A TCP proxy to the server that can drop every connection and refuse new ones. */
+async function startProxy(port) {
+  const sockets = new Set();
+  let blocked = false;
+  const server = createServer((client) => {
+    if (blocked) return client.destroy();
+    const upstream = connect(port, '127.0.0.1');
+    for (const [from, to] of [
+      [client, upstream],
+      [upstream, client],
+    ]) {
+      sockets.add(from);
+      from.pipe(to);
+      from.on('error', () => to.destroy());
+      from.on('close', () => {
+        sockets.delete(from);
+        to.destroy();
+      });
+    }
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return {
+    port: server.address().port,
+    get connected() {
+      return sockets.size > 0;
+    },
+    block(on) {
+      blocked = on;
+      if (on) for (const socket of sockets) socket.destroy();
+    },
+    close() {
+      for (const socket of sockets) socket.destroy();
+      server.close();
+    },
+  };
+}
+
+/** The teacher's file manager. */
+function filePanels(t) {
   const [LOCAL, REMOTE] = [0, 1];
+  const panel = (side) => `document.querySelectorAll('rd-file-panel')[${side}]`;
   const open = async (side, path) => {
     await until('the panel', () => t.eval(`!!${panel(side)}?.querySelector('.row')`));
     await t.eval(`(() => {
@@ -436,6 +517,27 @@ async function checkFiles({ s, t, request, picture, ended }) {
     await t.hasText(text);
     await t.click('Clear finished');
   };
+  return { LOCAL, REMOTE, open, select, press, finished };
+}
+
+async function checkFiles({ s, t, request, picture, ended }) {
+  const mine = stand.folder('teacher');
+  const theirs = stand.folder('student');
+  const project = join(mine, 'Проєкт 🦔');
+  mkdirSync(join(project, 'src', 'empty'), { recursive: true });
+  writeFileSync(join(project, 'big.bin'), randomBytes(50 * 1024 * 1024));
+  for (let i = 0; i < 300; i++) writeFileSync(join(project, 'src', `${i}.ts`), `// ${i}`);
+  writeFileSync(join(mine, 'huge.bin'), Buffer.alloc(600 * 1024 * 1024));
+
+  await request();
+  await s.hasText('delete any files on this computer');
+  const refused = await s.eval(`remoteDesk.files.run({ op: 'list', path: '' })`);
+  assert.deepEqual(refused, { ok: false, code: 'not-allowed' });
+  await s.click('Allow control');
+  await picture();
+  await t.click('Files');
+
+  const { LOCAL, REMOTE, open, select, press, finished } = filePanels(t);
 
   await open(LOCAL, mine);
   await open(REMOTE, theirs);

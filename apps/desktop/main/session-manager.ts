@@ -1,10 +1,11 @@
-import type {
-  ClientMessage,
-  ControlMode,
-  RtcMessage,
-  ScreenInfo,
-  ServerMessage,
-  SessionEndReason,
+import {
+  SESSION_RECOVERY_MS,
+  type ClientMessage,
+  type ControlMode,
+  type RtcMessage,
+  type ScreenInfo,
+  type ServerMessage,
+  type SessionEndReason,
 } from '@remote-desk/protocol';
 import type { Consent, Grant, OtpResult, SessionEvent } from '../shared/api';
 
@@ -19,6 +20,8 @@ export interface Indicators {
   /** Resolves when everything is visible; rejects if the student would not be informed. */
   show(mode: ControlMode, screenId: string): Promise<void>;
   setMode(mode: ControlMode): void;
+  /** The connection to the teacher is broken and being restored, or works again. */
+  setReconnecting(reconnecting: boolean): void;
   /** Marks the monitor that the teacher sees. */
   setScreen(screenId: string): void;
   hide(): void;
@@ -44,9 +47,17 @@ export interface SessionManagerOptions {
   listScreens: () => ScreenInfo[];
 }
 
+/** Whether a session can outlive a lost connection to the server. */
+interface Recovery {
+  /** From `session.ready`; proves to the server that a new connection belongs to this side. */
+  token: string | null;
+  /** The connection to the server is lost; the session waits for it. */
+  offline: boolean;
+}
+
 type Session =
-  | { role: 'teacher'; id: string | null }
-  | {
+  | ({ role: 'teacher'; id: string | null } & Recovery)
+  | ({
       role: 'student';
       id: string;
       teacherName: string;
@@ -59,7 +70,15 @@ type Session =
       /** Monitors the student has agreed to show. One connected later is not among them. */
       allowedScreens: ReadonlySet<string>;
       activeScreen: string | null;
-    };
+    } & Recovery);
+
+/** A session ended while the server was not reachable: the server is told when it is. */
+interface UnsentEnd {
+  sessionId: string;
+  token: string;
+  reason: SessionEndReason;
+  at: number;
+}
 
 /**
  * Owns the session state in the main process. The renderer runs WebRTC, but whether the screen
@@ -70,6 +89,9 @@ export class SessionManager {
   private session: Session | null = null;
   /** For the password, then for the consent. */
   private answerTimer: NodeJS.Timeout | undefined;
+  /** Gives up on a session that has not got its connection to the server back. */
+  private recoveryTimer: NodeJS.Timeout | undefined;
+  private unsentEnd: UnsentEnd | null = null;
 
   constructor(private readonly options: SessionManagerOptions) {}
 
@@ -117,7 +139,7 @@ export class SessionManager {
   /** Teacher: ask for a session. */
   request(deviceId: string): void {
     if (this.session) return;
-    this.session = { role: 'teacher', id: null };
+    this.session = { role: 'teacher', id: null, token: null, offline: false };
     if (!this.options.send({ type: 'session.request', deviceId })) {
       this.session = null;
       this.options.emit({ type: 'request-failed', code: 'NOT_CONNECTED' });
@@ -219,11 +241,27 @@ export class SessionManager {
     return mode;
   }
 
+  /**
+   * Student: the peer connection is broken and being restored, or works again. The session goes
+   * on, but keys and buttons held by the teacher are released and the banner says what happens.
+   */
+  setInterrupted(interrupted: boolean): void {
+    if (this.session?.role !== 'student' || this.session.phase !== 'active') return;
+    if (interrupted) this.options.releaseInput();
+    this.options.indicators.setReconnecting(interrupted);
+  }
+
   /** Ends the current session from this side. */
   end(reason: SessionEndReason): void {
     const session = this.session;
     if (!session) return;
-    if (session.id) this.options.send({ type: 'session.end', sessionId: session.id, reason });
+    if (session.id) {
+      const sent = this.options.send({ type: 'session.end', sessionId: session.id, reason });
+      if (!sent && session.token) {
+        // Otherwise the other side would wait for this one until the server gives up.
+        this.unsentEnd = { sessionId: session.id, token: session.token, reason, at: Date.now() };
+      }
+    }
     this.finish(reason);
   }
 
@@ -233,8 +271,42 @@ export class SessionManager {
     else this.end(this.captureAllowed ? 'student-ended' : 'declined');
   }
 
-  connectionLost(): void {
-    if (this.session) this.finish('peer-disconnected');
+  /**
+   * The connection to the server is gone. `recoverable`: it is being restored, and an active
+   * session waits for it (`SESSION_RECOVERY_MS`); the peer connection may even keep working.
+   */
+  connectionLost(recoverable: boolean): void {
+    const session = this.session;
+    if (!session) return;
+    const active = session.role === 'teacher' || session.phase === 'active';
+    if (!recoverable || !session.id || !session.token || !active) {
+      this.finish('peer-disconnected');
+      return;
+    }
+    if (session.offline) return;
+    session.offline = true;
+    this.recoveryTimer = setTimeout(() => {
+      if (this.session === session) this.finish('connection-failed');
+    }, SESSION_RECOVERY_MS);
+  }
+
+  /** Connected to the server again: take the session back, or tell how it ended. */
+  connectionRestored(): void {
+    const unsent = this.unsentEnd;
+    this.unsentEnd = null;
+    if (unsent && Date.now() - unsent.at < SESSION_RECOVERY_MS) {
+      const { sessionId, token, reason } = unsent;
+      this.options.send({ type: 'session.resume', sessionId, resumeToken: token });
+      this.options.send({ type: 'session.end', sessionId, reason });
+    }
+    const session = this.session;
+    if (session?.offline && session.id && session.token) {
+      this.options.send({
+        type: 'session.resume',
+        sessionId: session.id,
+        resumeToken: session.token,
+      });
+    }
   }
 
   /** Forwards a WebRTC message of the renderer to the other side. */
@@ -252,6 +324,12 @@ export class SessionManager {
         break;
       case 'session.end':
         if (this.session?.id === message.sessionId) this.finish(message.reason);
+        break;
+      case 'session.resumed':
+        if (this.session?.id !== message.sessionId) break;
+        this.session.offline = false;
+        clearTimeout(this.recoveryTimer);
+        this.options.emit({ type: 'resumed' });
         break;
       case 'rtc.offer':
       case 'rtc.answer':
@@ -283,6 +361,8 @@ export class SessionManager {
       mode: 'view-only',
       allowedScreens: new Set(),
       activeScreen: null,
+      token: null,
+      offline: false,
     };
     this.answerTimer = setTimeout(() => this.end('otp-timeout'), OTP_TIMEOUT_MS);
     this.options.emit({ type: 'incoming', teacherName });
@@ -310,6 +390,7 @@ export class SessionManager {
       this.options.send({ type: 'session.end', sessionId, reason: 'teacher-ended' });
       return;
     }
+    this.session.token = message.resumeToken;
     const { relayOnly } = this.options;
     this.options.emit({ type: 'ready', sessionId, iceServers, relayOnly });
   }
@@ -321,6 +402,7 @@ export class SessionManager {
     // Used: the next session needs a new one.
     if (session?.role === 'student' && session.phase !== 'otp') this.options.otp.renew();
     clearTimeout(this.answerTimer);
+    clearTimeout(this.recoveryTimer);
     this.options.sharingEnded();
     if (role === 'student') {
       this.options.releaseInput();

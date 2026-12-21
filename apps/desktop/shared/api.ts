@@ -192,6 +192,11 @@ export type SessionEvent =
   | { type: 'service'; active: boolean }
   /** A picture of the secure desktop (JPEG) for the monitor the teacher sees. */
   | { type: 'secure-frame'; image: Uint8Array }
+  /**
+   * The server has the session again after a lost connection of either side: time to restore the
+   * peer connection (ICE restart) if it is broken.
+   */
+  | { type: 'resumed' }
   | { type: 'ended'; reason: SessionEndReason }
   | { type: 'request-failed'; code: ErrorCode | 'NOT_CONNECTED' };
 
@@ -200,6 +205,8 @@ export interface BannerInfo {
   teacherName: string;
   hotkey: string;
   mode: ControlMode;
+  /** The connection to the teacher is broken and being restored. */
+  reconnecting: boolean;
 }
 
 export type Unsubscribe = () => void;
@@ -263,6 +270,8 @@ export interface RemoteDeskApi {
   applyClipboard(text: string): Promise<void>;
   files: FilesApi;
   endSession(reason: SessionEndReason): Promise<void>;
+  /** Student: the peer connection is broken and being restored, or works again. */
+  setSessionInterrupted(interrupted: boolean): Promise<void>;
   sendSignal(message: RtcMessage): Promise<void>;
   onSession(listener: (event: SessionEvent) => void): Unsubscribe;
 
@@ -313,6 +322,7 @@ export const IPC = {
   filesWrite: 'files:write',
   filesClose: 'files:close',
   endSession: 'session:end',
+  setSessionInterrupted: 'session:interrupted',
   sendSignal: 'session:signal',
   sessionEvent: 'session:event',
   getBannerInfo: 'banner:get-info',

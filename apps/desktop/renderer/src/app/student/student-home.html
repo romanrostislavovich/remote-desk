@@ -161,6 +161,9 @@
         </mat-card-header>
         <mat-card-content>
           <p>{{ t('student.activeText') }}</p>
+          @if (state.reconnecting) {
+            <p class="important" role="status">{{ t('student.reconnecting') }}</p>
+          }
           @if (state.screens.length > 1) {
             <p>{{ t('student.activeFrame') }}</p>
           }

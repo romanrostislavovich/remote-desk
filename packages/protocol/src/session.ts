@@ -3,6 +3,12 @@ import { DeviceIdSchema } from './common.js';
 
 export const SessionIdSchema = z.uuid();
 
+/** How long the server keeps a session whose side has lost the connection to it. */
+export const SESSION_RECOVERY_MS = 120_000;
+
+/** 32 random bytes, base64url. Proves to the server that a new connection belongs to this side. */
+export const ResumeTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+
 /** Why a session is over. Set by the side that ends it and relayed to the other one. */
 export const SessionEndReasonSchema = z.enum([
   'declined',
@@ -42,6 +48,21 @@ export const SessionReadySchema = z.object({
   type: z.literal('session.ready'),
   sessionId: SessionIdSchema,
   iceServers: z.array(IceServerSchema),
+  /** Different for each side; never relayed to the other one. */
+  resumeToken: ResumeTokenSchema,
+});
+
+/** Client -> server, after connecting again: take the session back (`SESSION_RECOVERY_MS`). */
+export const SessionResumeSchema = z.object({
+  type: z.literal('session.resume'),
+  sessionId: SessionIdSchema,
+  resumeToken: ResumeTokenSchema,
+});
+
+/** Server -> both sides: the side that lost the connection has it again. */
+export const SessionResumedSchema = z.object({
+  type: z.literal('session.resumed'),
+  sessionId: SessionIdSchema,
 });
 
 export const SessionEndSchema = z.object({
@@ -87,5 +108,6 @@ export type SessionEndReason = z.infer<typeof SessionEndReasonSchema>;
 export type SessionIncoming = z.infer<typeof SessionIncomingSchema>;
 export type SessionReady = z.infer<typeof SessionReadySchema>;
 export type SessionEnd = z.infer<typeof SessionEndSchema>;
+export type SessionResume = z.infer<typeof SessionResumeSchema>;
 export type IceServer = z.infer<typeof IceServerSchema>;
 export type RtcMessage = z.infer<typeof RtcMessageSchema>;

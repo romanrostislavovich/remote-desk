@@ -295,7 +295,8 @@ function start(): void {
       if (message.type === 'device.status.result') deviceStatus.onResult(message.online);
       else sessions.handle(message);
     },
-    onLost: () => sessions.connectionLost(),
+    onLost: (recoverable) => sessions.connectionLost(recoverable),
+    onOnline: () => sessions.connectionRestored(),
   });
 
   setupPermissions(session.defaultSession, {
@@ -450,6 +451,9 @@ function registerIpc(
     handle(channel, isMain, handler);
   registerSharingIpc(handleMain, files, clipboardSync);
   handle(IPC.endSession, isMain, (reason) => sessions.end(SessionEndReasonSchema.parse(reason)));
+  handle(IPC.setSessionInterrupted, isMain, (interrupted) =>
+    sessions.setInterrupted(z.boolean().parse(interrupted)),
+  );
   handle(IPC.sendSignal, isMain, (message) => sessions.signal(RtcMessageSchema.parse(message)));
 
   handle(IPC.getBannerInfo, isBanner, () => indicators.bannerInfo);

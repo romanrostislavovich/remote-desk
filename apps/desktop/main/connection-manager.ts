@@ -24,7 +24,10 @@ export interface ConnectionManagerOptions {
   onState: (state: ConnectionState) => void;
   onMessage: (message: ServerMessage) => void;
   /** The connection is gone; the server ends the session in this case, so must we. */
-  onLost: () => void;
+  /** `recoverable`: it is being restored; false when it was stopped or refused. */
+  onLost: (recoverable: boolean) => void;
+  /** Connected and accepted by the server, also after a lost connection. */
+  onOnline: () => void;
   createSocket?: (url: string) => WebSocket;
 }
 
@@ -84,7 +87,8 @@ export class ConnectionManager {
       createSocket: this.options.createSocket,
       onStatus: (status, error) => {
         this.update({ ...this.current, status, error });
-        if (status !== 'online') this.options.onLost();
+        if (status === 'online') this.options.onOnline();
+        else this.options.onLost(status !== 'rejected');
       },
       onMessage: this.options.onMessage,
       onRejected: async (code) => {
@@ -103,7 +107,7 @@ export class ConnectionManager {
     if (!this.client) return;
     this.client.stop();
     this.client = null;
-    this.options.onLost();
+    this.options.onLost(false);
   }
 
   reconnect(): void {

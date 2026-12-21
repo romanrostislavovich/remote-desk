@@ -1,4 +1,4 @@
-import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { FastifyBaseLogger } from 'fastify';
 import { WebSocket, type RawData } from 'ws';
 import {
@@ -11,6 +11,7 @@ import {
   type ServerMessage,
   type SessionEnd,
   type SessionEndReason,
+  type SessionResume,
 } from '@remote-desk/protocol';
 import type { DeviceRegistry } from './device-registry.js';
 import { createIceServers, type TurnConfig } from './ice-servers.js';
@@ -32,25 +33,37 @@ interface Client {
   session: Session | null;
 }
 
+type Side = 'teacher' | 'student';
+
 interface Session {
   id: string;
   teacher: Client;
   student: Client;
+  /** Digests of the resume tokens. */
+  tokens: Record<Side, Buffer>;
+  /** Sides that have lost the connection and may take the session back. */
+  detached: Set<Side>;
+  recoveryTimer: NodeJS.Timeout | undefined;
 }
 
 export interface SignalingHubOptions {
   registry: DeviceRegistry;
   teacherKey: string;
   turn: TurnConfig | null;
+  /** How long a session waits for a side that has lost the connection. */
+  sessionRecoveryMs: number;
   log: FastifyBaseLogger;
 }
 
-const digest = (value: string): Buffer => createHash('sha256').update(value).digest();
+const digest = (value: string | Buffer): Buffer => createHash('sha256').update(value).digest();
 
 /** Tracks online devices and relays negotiation between the two sides of a session. */
 export class SignalingHub {
   private readonly clients = new Set<Client>();
   private readonly students = new Map<string, Client>();
+  private readonly sessions = new Map<string, Session>();
+  /** Why recent sessions ended, for a side that comes back too late. Cleared with the pings. */
+  private readonly ended = new Map<string, { reason: SessionEndReason; at: number }>();
   private readonly teacherKeyDigest: Buffer;
   private readonly failedAuth = new RateLimiter(10, MINUTE);
   private readonly registrations = new RateLimiter(20, 60 * MINUTE);
@@ -82,6 +95,7 @@ export class SignalingHub {
 
   close(): void {
     clearInterval(this.pingTimer);
+    for (const session of this.sessions.values()) clearTimeout(session.recoveryTimer);
     for (const client of this.clients) client.socket.terminate();
   }
 
@@ -119,6 +133,9 @@ export class SignalingHub {
       case 'session.end':
         this.onSessionEnd(client, message);
         break;
+      case 'session.resume':
+        this.onSessionResume(client, message);
+        break;
       default:
         this.relay(client, message);
     }
@@ -147,7 +164,8 @@ export class SignalingHub {
       const previous = this.students.get(hello.deviceId);
       this.students.set(hello.deviceId, client);
       if (previous) {
-        this.endSession(previous, 'peer-disconnected');
+        // The new connection may take the session back with `session.resume`.
+        this.detach(previous);
         previous.socket.close(CLOSE_REPLACED, 'replaced');
       }
     }
@@ -201,14 +219,23 @@ export class SignalingHub {
       this.sendError(teacher, 'DEVICE_OFFLINE', 'The device is offline');
       return;
     }
-    if (student.session) {
+    if (student.session || this.waitsForDevice(deviceId)) {
       this.sendError(teacher, 'DEVICE_BUSY', 'The device is in another session');
       return;
     }
 
-    const session: Session = { id: randomUUID(), teacher, student };
+    const tokens = { teacher: randomBytes(32), student: randomBytes(32) };
+    const session: Session = {
+      id: randomUUID(),
+      teacher,
+      student,
+      tokens: { teacher: digest(tokens.teacher), student: digest(tokens.student) },
+      detached: new Set(),
+      recoveryTimer: undefined,
+    };
     teacher.session = session;
     student.session = session;
+    this.sessions.set(session.id, session);
     this.options.log.info({ sessionId: session.id }, 'session created');
 
     this.send(student, {
@@ -216,13 +243,82 @@ export class SignalingHub {
       sessionId: session.id,
       teacherName: teacher.identity.name,
     });
-    const ready: ServerMessage = {
-      type: 'session.ready',
-      sessionId: session.id,
-      iceServers: createIceServers(this.options.turn, session.id),
-    };
-    this.send(student, ready);
-    this.send(teacher, ready);
+    const iceServers = createIceServers(this.options.turn, session.id);
+    for (const side of ['student', 'teacher'] as const) {
+      this.send(session[side], {
+        type: 'session.ready',
+        sessionId: session.id,
+        iceServers,
+        resumeToken: tokens[side].toString('base64url'),
+      });
+    }
+  }
+
+  /** The device has lost the connection during a session that is still waiting for it. */
+  private waitsForDevice(deviceId: string): boolean {
+    for (const session of this.sessions.values()) {
+      const { identity } = session.student;
+      if (session.detached.has('student') && identity?.role === 'student') {
+        if (identity.deviceId === deviceId) return true;
+      }
+    }
+    return false;
+  }
+
+  /** A side that has connected again takes its session back. */
+  private onSessionResume(client: Client, message: SessionResume): void {
+    const { sessionId } = message;
+    const session = this.sessions.get(sessionId);
+    const identity = client.identity;
+    const side: Side | undefined = identity?.role;
+    const valid =
+      session &&
+      side &&
+      !client.session &&
+      timingSafeEqual(
+        digest(Buffer.from(message.resumeToken, 'base64url')),
+        session.tokens[side],
+      ) &&
+      // A device id is proven by its secret: the token alone does not move a session elsewhere.
+      (identity?.role !== 'student' ||
+        session.student.identity?.role !== 'student' ||
+        session.student.identity.deviceId === identity.deviceId);
+    if (!session || !side || !valid) {
+      const reason = this.ended.get(sessionId)?.reason ?? 'peer-disconnected';
+      this.send(client, { type: 'session.end', sessionId, reason });
+      return;
+    }
+    const previous = session[side];
+    if (previous !== client) {
+      // The server may not have noticed yet that the old connection is dead.
+      previous.session = null;
+      previous.socket.terminate();
+    }
+    session[side] = client;
+    client.session = session;
+    session.detached.delete(side);
+    if (session.detached.size === 0) {
+      clearTimeout(session.recoveryTimer);
+      session.recoveryTimer = undefined;
+    }
+    this.options.log.info({ sessionId, side }, 'session resumed');
+    const resumed: ServerMessage = { type: 'session.resumed', sessionId };
+    this.send(session.teacher, resumed);
+    this.send(session.student, resumed);
+  }
+
+  /** The client's connection is gone; its session waits for it a while. */
+  private detach(client: Client): void {
+    const session = client.session;
+    if (!session) return;
+    client.session = null;
+    const side: Side = session.teacher === client ? 'teacher' : 'student';
+    session.detached.add(side);
+    this.options.log.info({ sessionId: session.id, side }, 'session waits for a side');
+    session.recoveryTimer ??= setTimeout(
+      () => this.finish(session, 'peer-disconnected', null),
+      this.options.sessionRecoveryMs,
+    );
   }
 
   private onSessionEnd(client: Client, message: SessionEnd): void {
@@ -246,18 +342,27 @@ export class SignalingHub {
 
   /** Ends the client's session, if any, and tells the other side why. */
   private endSession(client: Client, reason: SessionEndReason): void {
-    const session = client.session;
-    if (!session) return;
-    session.teacher.session = null;
-    session.student.session = null;
-    const peer = session.teacher === client ? session.student : session.teacher;
-    this.send(peer, { type: 'session.end', sessionId: session.id, reason });
+    if (client.session) this.finish(client.session, reason, client);
+  }
+
+  /** Tells every connected side of the session except `from` why it is over. */
+  private finish(session: Session, reason: SessionEndReason, from: Client | null): void {
+    clearTimeout(session.recoveryTimer);
+    this.sessions.delete(session.id);
+    this.ended.set(session.id, { reason, at: Date.now() });
+    for (const side of ['teacher', 'student'] as const) {
+      const client = session[side];
+      if (client.session !== session) continue; // detached
+      client.session = null;
+      if (client !== from)
+        this.send(client, { type: 'session.end', sessionId: session.id, reason });
+    }
     this.options.log.info({ sessionId: session.id, reason }, 'session ended');
   }
 
   private onClose(client: Client): void {
     this.clients.delete(client);
-    this.endSession(client, 'peer-disconnected');
+    this.detach(client);
     if (client.identity?.role === 'student') {
       const { deviceId } = client.identity;
       if (this.students.get(deviceId) === client) this.students.delete(deviceId);
@@ -265,6 +370,8 @@ export class SignalingHub {
   }
 
   private pingAll(): void {
+    const old = Date.now() - this.options.sessionRecoveryMs;
+    for (const [id, { at }] of this.ended) if (at < old) this.ended.delete(id);
     for (const client of this.clients) {
       if (!client.alive) {
         client.socket.terminate();
