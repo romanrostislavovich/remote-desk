@@ -18,6 +18,7 @@ const dir = 'C:\\Program Files\\RemoteDesk';
 const exe = join(dir, 'RemoteDesk.exe');
 const serviceExe = join(dir, 'resources', 'service', 'remote-desk-service.exe');
 const step = (name) => console.log(`✔ ${name}`);
+process.env.VERBOSE ??= '1'; // TEMPORARY: diagnosing the install step in CI
 
 const powershell = (command) =>
   execFileSync('powershell', ['-NoProfile', '-Command', command], { encoding: 'utf8' }).trim();
@@ -77,7 +78,13 @@ try {
   await s.hasText('RemoteDesk service');
   await s.hasText('Not installed.');
   await s.click('Install the service');
-  await s.hasText('Installed and running.');
+  await s.hasText('Installed and running.').catch(async (err) => {
+    // What went wrong, for the log of CI.
+    console.log(await s.eval('document.body.innerText').catch(() => '(no page)'));
+    console.log(spawnSync('sc.exe', ['query', 'RemoteDeskService'], { encoding: 'utf8' }).stdout);
+    console.log(spawnSync('sc.exe', ['qc', 'RemoteDeskService'], { encoding: 'utf8' }).stdout);
+    throw err;
+  });
   assert.equal(serviceState(), 'running');
   assert.equal(servicePrograms(), 1);
   const config = execFileSync('sc.exe', ['qc', 'RemoteDeskService'], { encoding: 'utf8' });
