@@ -33,7 +33,7 @@
     "controlText": "If you allow control, until the end of the session the teacher can also:",
     "controlInput": "use your mouse and keyboard;",
     "controlFiles": "open, copy, change and delete any files on this computer;",
-    "controlClipboard": "share the clipboard: text you copy goes to the teacher.",
+    "controlClipboard": "share the clipboard: text and images you copy go to the teacher.",
     "filesOpen": "The teacher has access to your files. What they copy, rename or delete in the file manager is listed below.",
     "clipboard": "Share the clipboard with the teacher",
     "otp": "One-time password",

@@ -48,4 +48,7 @@ export function registerSharingIpc(
 
   handle(IPC.clipboardEnable, (enabled) => clipboard.setEnabled(z.boolean().parse(enabled)));
   handle(IPC.clipboardApply, (text) => clipboard.apply(z.string().parse(text)));
+  handle(IPC.clipboardApplyImage, (png) =>
+    clipboard.applyImage(z.instanceof(Uint8Array).parse(png)),
+  );
 }

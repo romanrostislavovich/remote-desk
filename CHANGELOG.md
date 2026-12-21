@@ -14,6 +14,7 @@
 - A short loss of the network (up to 2 minutes, for example a change of Wi-Fi) no longer ends the session: both
   sides see that the connection is being restored, and a file transfer goes on where it stopped. The student
   can disconnect at any time, as always. The server keeps such a session for 2 minutes.
+- The shared clipboard carries images too (up to 10 MB), for example screenshots of an error.
 - File manager: after a deletion or a renaming the focus no longer jumps back to the other panel.
 
 ## 0.1.0

@@ -182,6 +182,8 @@ export type SessionEvent =
   | { type: 'ready'; sessionId: string; iceServers: IceServer[]; relayOnly: boolean }
   | { type: 'signal'; message: RtcMessage }
   | { type: 'clipboard'; text: string }
+  /** An image copied on this computer, PNG. */
+  | { type: 'clipboard-image'; png: Uint8Array }
   | { type: 'file-activity'; activity: FileActivity }
   /**
    * Something keeps the teacher's input away, or does not any more. `assisted`: the service
@@ -268,6 +270,8 @@ export interface RemoteDeskApi {
   enableClipboard(enabled: boolean): Promise<void>;
   /** Text copied on the other computer. */
   applyClipboard(text: string): Promise<void>;
+  /** An image copied on the other computer: a PNG encoded again by the renderer. */
+  applyClipboardImage(png: Uint8Array): Promise<void>;
   files: FilesApi;
   endSession(reason: SessionEndReason): Promise<void>;
   /** Student: the peer connection is broken and being restored, or works again. */
@@ -315,6 +319,7 @@ export const IPC = {
   sendInput: 'session:input',
   clipboardEnable: 'clipboard:enable',
   clipboardApply: 'clipboard:apply',
+  clipboardApplyImage: 'clipboard:apply-image',
   filesRun: 'files:run',
   filesOpenReader: 'files:open-reader',
   filesRead: 'files:read',

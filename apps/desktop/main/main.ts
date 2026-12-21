@@ -2,6 +2,7 @@ import {
   app,
   BrowserWindow,
   clipboard,
+  ClipboardItem,
   ipcMain,
   Menu,
   nativeImage,
@@ -269,11 +270,28 @@ function start(): void {
     {
       readText: () => clipboard.readText(),
       writeText: (text) => clipboard.writeText(text),
+      readImage: async () => {
+        if (!(await clipboard.has('image/png'))) return null;
+        for (const item of await clipboard.read()) {
+          if (!item.types.includes('image/png')) continue;
+          return new Uint8Array(await (await item.getType('image/png')).arrayBuffer());
+        }
+        return null;
+      },
+      writeImage: (png) =>
+        clipboard.write([
+          new ClipboardItem({ 'image/png': new Blob([png.slice()], { type: 'image/png' }) }),
+        ]),
       hasFormat: (format) => clipboard.has(`electron application/osclipboard;format="${format}"`),
     },
     () => sessions.sharingAllowed,
-    (text) =>
-      sendToMainWindow(IPC.sessionEvent, { type: 'clipboard', text } satisfies SessionEvent),
+    (copied) =>
+      sendToMainWindow(
+        IPC.sessionEvent,
+        (copied.kind === 'text'
+          ? { type: 'clipboard', text: copied.text }
+          : { type: 'clipboard-image', png: copied.png }) satisfies SessionEvent,
+      ),
   );
   const contacts = new AddressBook(app.getPath('userData'));
   const deviceStatus = new DeviceStatusWatcher({

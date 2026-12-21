@@ -77,7 +77,13 @@ try {
   await s.hasText('RemoteDesk service');
   await s.hasText('Not installed.');
   await s.click('Install the service');
-  await s.hasText('Installed and running.');
+  await s.hasText('Installed and running.').catch(async (err) => {
+    // What went wrong, for the log of CI.
+    console.log(await s.eval('document.body.innerText').catch(() => '(no page)'));
+    console.log(spawnSync('sc.exe', ['query', 'RemoteDeskService'], { encoding: 'utf8' }).stdout);
+    console.log(spawnSync('sc.exe', ['qc', 'RemoteDeskService'], { encoding: 'utf8' }).stdout);
+    throw err;
+  });
   assert.equal(serviceState(), 'running');
   assert.equal(servicePrograms(), 1);
   const config = execFileSync('sc.exe', ['qc', 'RemoteDeskService'], { encoding: 'utf8' });

@@ -11,6 +11,7 @@ import type { FileActivity, ScreensState, SessionEvent } from '../../../../share
 import { DesktopApi } from '../core/desktop-api';
 import { SettingsService } from '../core/settings.service';
 import { FileServer } from '../files/file-server';
+import { ClipboardImageChannel, reencodePng } from '../rtc/clipboard-image-channel';
 import { StudentPeer } from '../rtc/peer';
 import { SecurePicture } from './secure-picture';
 
@@ -82,6 +83,7 @@ export class StudentSession {
 
   private peer: StudentPeer | null = null;
   private files: FileServer | null = null;
+  private clipboardImages: ClipboardImageChannel | null = null;
   /** Set once the student has agreed; nothing is captured without it. */
   private auth: AuthOk | null = null;
   private track: MediaStreamTrack | null = null;
@@ -235,6 +237,12 @@ export class StudentSession {
     }
   }
 
+  /** Main applies it only while the clipboard is shared. */
+  private async applyClipboardImage(png: Uint8Array): Promise<void> {
+    const clean = await reencodePng(png);
+    if (clean) await this.api.applyClipboardImage(clean);
+  }
+
   private async checkOtp(peer: StudentPeer, otp: string): Promise<void> {
     const result = await this.api.checkOtp(otp);
     if (result?.ok) peer.send({ type: 'auth.pending-consent' });
@@ -380,6 +388,10 @@ export class StudentSession {
           },
           onControl: (message) => this.onControl(peer, message),
           onFiles: (channel) => (this.files = new FileServer(channel, this.api.files)),
+          onClipboardImages: (channel) =>
+            (this.clipboardImages = new ClipboardImageChannel(channel, (png) =>
+              this.applyClipboardImage(png),
+            )),
           onInput: (input) => this.api.sendInput(input),
         });
         this.peer = peer;
@@ -413,6 +425,9 @@ export class StudentSession {
       case 'clipboard':
         this.peer?.send({ type: 'clipboard.set', text: event.text });
         break;
+      case 'clipboard-image':
+        this.clipboardImages?.send(event.png);
+        break;
       case 'file-activity':
         this.current.update((s) => ({
           ...s,
@@ -433,6 +448,8 @@ export class StudentSession {
         this.track = null;
         this.files?.close();
         this.files = null;
+        this.clipboardImages?.close();
+        this.clipboardImages = null;
         this.peer?.close();
         this.peer = null;
         this.current.update(({ activity }) => ({ ...IDLE, activity, endReason: event.reason }));

@@ -50,6 +50,7 @@ const api: RemoteDeskApi = {
   sendInput: (event) => ipcRenderer.send(IPC.sendInput, event),
   enableClipboard: (enabled) => ipcRenderer.invoke(IPC.clipboardEnable, enabled),
   applyClipboard: (text) => ipcRenderer.invoke(IPC.clipboardApply, text),
+  applyClipboardImage: (image) => ipcRenderer.invoke(IPC.clipboardApplyImage, image),
   files: {
     run: (operation) => ipcRenderer.invoke(IPC.filesRun, operation),
     openReader: (id, sources) => ipcRenderer.invoke(IPC.filesOpenReader, { id, sources }),

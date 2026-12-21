@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CLIPBOARD_IMAGE_MAX_BYTES,
+  ClipboardImageMessageSchema,
   ClientMessageSchema,
   ControlMessageSchema,
   FilesMessageSchema,
@@ -7,6 +9,7 @@ import {
   KeysChannelEventSchema,
   ServerMessageSchema,
   type ClientMessage,
+  type ClipboardImageMessage,
   type ControlMessage,
   type FilesMessage,
   type InputEvent,
@@ -116,6 +119,29 @@ describe('control channel schemas', () => {
     expect(ControlMessageSchema.safeParse({ type: 'auth.skip' }).success).toBe(false);
     const quality = { type: 'video.quality', quality: 'ultra' };
     expect(ControlMessageSchema.safeParse(quality).success).toBe(false);
+  });
+});
+
+describe('clipboard image schemas', () => {
+  it('round-trips messages', () => {
+    const messages: ClipboardImageMessage[] = [
+      { type: 'image.start', id: 1, bytes: 1000, sha256: 'a'.repeat(64) },
+      { type: 'image.end', id: 1 },
+    ];
+    for (const msg of messages) {
+      expect(ClipboardImageMessageSchema.parse(roundTrip(msg))).toEqual(msg);
+    }
+  });
+
+  it('rejects images that are too large and broken hashes', () => {
+    const invalid = [
+      { type: 'image.start', id: 1, bytes: CLIPBOARD_IMAGE_MAX_BYTES + 1, sha256: 'a'.repeat(64) },
+      { type: 'image.start', id: 1, bytes: 0, sha256: 'a'.repeat(64) },
+      { type: 'image.start', id: 1, bytes: 10, sha256: 'A'.repeat(64) },
+      { type: 'image.end', id: -1 },
+    ];
+    for (const msg of invalid)
+      expect(ClipboardImageMessageSchema.safeParse(msg).success).toBe(false);
   });
 });
 
