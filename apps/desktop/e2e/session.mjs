@@ -798,6 +798,9 @@ async function checkControl({ student, s, t, request, picture, ended }) {
     }
   })()`);
   await t.click('Pointer');
+  await until('the pointer mode', () =>
+    t.eval(`document.querySelector('video').classList.contains('pointing')`),
+  );
   await s.eval('seen.length = 0');
   await mouse('mouseMoved');
   await mouse('mousePressed', { button: 'left', clickCount: 1 });
