@@ -18,7 +18,6 @@ const dir = 'C:\\Program Files\\RemoteDesk';
 const exe = join(dir, 'RemoteDesk.exe');
 const serviceExe = join(dir, 'resources', 'service', 'remote-desk-service.exe');
 const step = (name) => console.log(`✔ ${name}`);
-process.env.VERBOSE ??= '1'; // TEMPORARY: diagnosing the install step in CI
 
 const powershell = (command) =>
   execFileSync('powershell', ['-NoProfile', '-Command', command], { encoding: 'utf8' }).trim();
