@@ -108,6 +108,7 @@ async function run() {
   await picture();
   await s.hasText('Anna sees your screen');
   await t.hasText('The student allowed viewing only');
+  await checkConnection(t, 'Direct');
   assert.ok((await student.overlays()) >= 2);
   const banner = await student.banner();
   await banner.hasText('Anna sees your screen');
@@ -160,11 +161,35 @@ async function run() {
   await s.click('View only');
   await until('the picture', () => relayed.eval(`document.querySelector('video')?.videoWidth`));
   assert.ok(turn.stats.relayedBytes - before > 10_000, 'The session did not use the relay');
+  await checkConnection(relayed, 'Through the RemoteDesk server');
   await relayed.click('Disconnect');
   await ended();
   step('a session through the TURN relay');
 
   await checkElevation({ student, s, t: relayed, request, deviceId });
+}
+
+/** The statistics of the connection and the choice of the picture quality, in any mode. */
+async function checkConnection(t, route) {
+  await until('the connection statistics', () =>
+    t.eval(
+      `/(Good|Fair|Poor) connection/.test(document.querySelector('button.connection')?.textContent ?? '')`,
+    ),
+  );
+  const menu = '.rd-connection-menu';
+  await t.eval(`document.querySelector('button.connection').click()`);
+  await t.hasText(route);
+  await t.eval(`document.querySelectorAll('${menu} [role=menuitemradio]')[1].click()`);
+  await until('the menu closes', () => t.eval(`!document.querySelector('${menu}')`));
+  await t.eval(`document.querySelector('button.connection').click()`);
+  await until('sharpness is chosen', () =>
+    t.eval(
+      `document.querySelectorAll('${menu} [role=menuitemradio]')[1]?.getAttribute('aria-checked') === 'true'`,
+    ),
+  );
+  await t.eval(`document.querySelectorAll('${menu} [role=menuitemradio]')[0].click()`);
+  await until('the menu closes', () => t.eval(`!document.querySelector('${menu}')`));
+  step('connection statistics and picture quality');
 }
 
 /**

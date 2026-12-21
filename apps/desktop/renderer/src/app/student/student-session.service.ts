@@ -224,6 +224,9 @@ export class StudentSession {
       case 'clipboard.sync':
         this.current.update((s) => ({ ...s, teacherClipboard: message.enabled }));
         break;
+      case 'video.quality':
+        peer.setQuality(message.quality);
+        break;
       default:
         break; // only the student sends the others
     }

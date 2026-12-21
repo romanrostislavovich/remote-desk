@@ -12,11 +12,18 @@ import {
   type InputEvent,
   type RtcMessage,
   type ScreenInfo,
+  type VideoQuality,
 } from '@remote-desk/protocol';
 import type { ScreensState } from '../../../../shared/api';
 
 /** Enough for sharp text at 1080p–1440p; WebRTC goes lower on its own when the network is slow. */
 const MAX_VIDEO_BITRATE = 8_000_000;
+/** What WebRTC gives up first when the network is slow, and the most frames a second. */
+const VIDEO_QUALITY: Record<VideoQuality, { prefer: RTCDegradationPreference; fps: number }> = {
+  auto: { prefer: 'maintain-resolution', fps: 30 },
+  sharp: { prefer: 'maintain-resolution', fps: 10 },
+  smooth: { prefer: 'maintain-framerate', fps: 30 },
+};
 /** With more than this waiting, a new pointer position is skipped instead of adding to the lag. */
 const MAX_POINTER_BACKLOG = 16 * 1024;
 
@@ -151,6 +158,11 @@ export class TeacherPeer extends Peer {
     channel.send(JSON.stringify(event));
   }
 
+  /** For the connection statistics. */
+  getStats(): Promise<RTCStatsReport> {
+    return this.pc.getStats();
+  }
+
   protected override async onDescription(message: RtcMessage & { sdp: string }): Promise<void> {
     await this.pc.setRemoteDescription({ type: 'answer', sdp: message.sdp });
   }
@@ -164,6 +176,8 @@ export class StudentPeer extends Peer {
   private channel: RTCDataChannel | null = null;
   private sender: RTCRtpSender | null = null;
   private pending: { track: MediaStreamTrack; screens: ScreensState; auth: AuthOk } | null = null;
+  private quality: VideoQuality = 'auto';
+  private sharing = false;
 
   constructor(
     options: PeerOptions & {
@@ -230,6 +244,13 @@ export class StudentPeer extends Peer {
     sendControl(this.channel, message);
   }
 
+  /** The teacher's choice: applied now, or when the video starts. */
+  setQuality(quality: VideoQuality): void {
+    this.quality = quality;
+    const { sender } = this;
+    if (sender && this.sharing) this.enqueue(() => this.applyQuality(sender));
+  }
+
   override close(): void {
     this.pending?.track.stop();
     this.sender?.track?.stop();
@@ -257,14 +278,22 @@ export class StudentPeer extends Peer {
     sendControl(channel, pending.auth);
     this.enqueue(async () => {
       await sender.replaceTrack(pending.track);
-      const parameters = sender.getParameters();
-      // Text must stay readable: on a slow network lower the frame rate, not the resolution.
-      parameters.degradationPreference = 'maintain-resolution';
-      for (const encoding of parameters.encodings) encoding.maxBitrate = MAX_VIDEO_BITRATE;
-      await sender.setParameters(parameters);
+      await this.applyQuality(sender);
+      this.sharing = true;
       const { screens, activeId } = pending.screens;
       sendControl(channel, screensList(screens, activeId));
     });
+  }
+
+  private async applyQuality(sender: RTCRtpSender): Promise<void> {
+    const { prefer, fps } = VIDEO_QUALITY[this.quality];
+    const parameters = sender.getParameters();
+    parameters.degradationPreference = prefer;
+    for (const encoding of parameters.encodings) {
+      encoding.maxBitrate = MAX_VIDEO_BITRATE;
+      encoding.maxFramerate = fps;
+    }
+    await sender.setParameters(parameters);
   }
 }
 

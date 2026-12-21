@@ -124,6 +124,30 @@
     "clipboardOff": "Clipboard (off by the student)",
     "askElevation": "Ask for administrator rights",
     "secureDesktop": "The student sees a Windows prompt or the lock screen. It cannot be shown here: ask them to answer it themselves.",
+    "connection": {
+      "measuring": "Connection…",
+      "good": "Good connection",
+      "fair": "Fair connection",
+      "poor": "Poor connection",
+      "rtt": "Delay",
+      "milliseconds": "{{ms}} ms",
+      "loss": "Packet loss",
+      "bitrate": "Video",
+      "megabits": "{{value}} Mbit/s",
+      "picture": "Picture",
+      "route": "Route",
+      "direct": "Direct",
+      "relay": "Through the RemoteDesk server"
+    },
+    "quality": {
+      "title": "Picture quality",
+      "auto": "Automatic",
+      "autoHint": "On a slow network fewer frames, text stays sharp",
+      "sharp": "Sharpness",
+      "sharpHint": "Up to 10 frames a second, each of them sharper",
+      "smooth": "Smoothness",
+      "smoothHint": "Smooth motion; on a slow network the picture gets blurry"
+    },
     "notice": {
       "administratorWindow": "This window runs as administrator and does not accept your mouse and keyboard. Ask the student for administrator rights.",
       "noRights": "This window runs as administrator and does not accept your mouse and keyboard. RemoteDesk cannot get these rights in the student's account, so the student has to do this step.",

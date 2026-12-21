@@ -92,3 +92,24 @@ video {
   margin: 0;
   color: #fff;
 }
+
+.connection .level {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-inline-end: 6px;
+  border-radius: 50%;
+  vertical-align: middle;
+
+  &.good {
+    background: #2e9e5b;
+  }
+
+  &.fair {
+    background: #e0a800;
+  }
+
+  &.poor {
+    background: var(--mat-sys-error);
+  }
+}

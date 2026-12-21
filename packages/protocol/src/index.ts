@@ -10,3 +10,4 @@ export * from './screens.js';
 export * from './clipboard.js';
 export * from './files.js';
 export * from './health.js';
+export * from './video.js';
