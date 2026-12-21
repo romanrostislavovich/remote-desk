@@ -14,6 +14,7 @@ import {
   ElevationSchema,
   ObstacleMessageSchema,
 } from './system.js';
+import { VideoQualityMessageSchema } from './video.js';
 
 /** Label of the reliable, ordered data channel that carries `ControlMessage`s. */
 export const CONTROL_CHANNEL = 'control';
@@ -57,6 +58,7 @@ export const ControlMessageSchema = z.discriminatedUnion('type', [
   ObstacleMessageSchema,
   ElevationRequestSchema,
   ElevationDeclinedSchema,
+  VideoQualityMessageSchema,
 ]);
 
 export type AuthOk = z.infer<typeof AuthOkSchema>;

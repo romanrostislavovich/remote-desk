@@ -8,6 +8,9 @@
   rights without a prompt: remove it when it is not needed. The lock screen stays the student's own, and the
   disconnect hotkey works in Windows prompts too.
 - Protocol version 7: the server and all apps have to be updated together.
+- Connection statistics for the teacher: a quality mark in the toolbar; its menu shows the delay, the packet loss,
+  the bitrate, the picture and whether the connection goes through the server. There the teacher also chooses the
+  picture quality: automatic (fewer frames on a slow network, text stays sharp), sharpness or smoothness.
 - File manager: after a deletion or a renaming the focus no longer jumps back to the other panel.
 
 ## 0.1.0

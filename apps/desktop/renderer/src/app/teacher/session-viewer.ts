@@ -14,6 +14,7 @@ import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { TranslocoDirective } from '@jsverse/transloco';
+import type { VideoQuality } from '@remote-desk/protocol';
 import { DesktopApi } from '../core/desktop-api';
 import { SettingsService } from '../core/settings.service';
 import { FileManager } from '../files/file-manager';
@@ -56,6 +57,7 @@ export class SessionViewer {
   private readonly video = viewChild.required<ElementRef<HTMLVideoElement>>('video');
   private readonly app = resource({ loader: () => this.api.getAppInfo() });
 
+  protected readonly qualities: readonly VideoQuality[] = ['auto', 'sharp', 'smooth'];
   protected readonly scale = signal<'fit' | 'actual'>('fit');
   protected readonly fullscreen = signal(false);
   private readonly videoWidth = signal(0);
@@ -105,6 +107,10 @@ export class SessionViewer {
       });
       onCleanup(() => capture.stop());
     });
+  }
+
+  protected megabits(kbps: number): string {
+    return (kbps / 1000).toFixed(1);
   }
 
   protected toggleFiles(): void {

@@ -78,6 +78,8 @@
 // assisted: служба RemoteDesk передаёт ввод туда, запрос UAC приходит в обычном видео; окно администратора тогда не шлётся
 { "type": "clipboard.set", "text": "..." }                           // оба направления, до 200 КБ; больше — не отправляется
 { "type": "clipboard.sync", "enabled": true }                         // оба направления: свой переключатель стороны
+{ "type": "video.quality", "quality": "auto" | "sharp" | "smooth" }   // T → S: в любом режиме, меняет только видео
+// auto: до 30 FPS, при плохой сети снижается FPS; sharp: до 10 FPS, кадры чётче; smooth: держит FPS, снижается разрешение
 ```
 
 ### input-pointer / input-keys

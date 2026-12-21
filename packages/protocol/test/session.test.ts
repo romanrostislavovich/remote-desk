@@ -86,6 +86,7 @@ describe('control channel schemas', () => {
       { type: 'screens.get-thumbnails' },
       { type: 'clipboard.set', text: 'const a = 1;' },
       { type: 'clipboard.sync', enabled: false },
+      { type: 'video.quality', quality: 'sharp' },
       { type: 'screens.thumbnail', screenId: '1', image: 'data:image/jpeg;base64,/9j/4A==' },
     ];
     for (const msg of messages) expect(ControlMessageSchema.parse(roundTrip(msg))).toEqual(msg);
@@ -106,6 +107,8 @@ describe('control channel schemas', () => {
 
   it('rejects unknown types', () => {
     expect(ControlMessageSchema.safeParse({ type: 'auth.skip' }).success).toBe(false);
+    const quality = { type: 'video.quality', quality: 'ultra' };
+    expect(ControlMessageSchema.safeParse(quality).success).toBe(false);
   });
 });
 

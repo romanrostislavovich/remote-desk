@@ -8,14 +8,18 @@ import type {
   Os,
   ScreenInfo,
   SessionEndReason,
+  VideoQuality,
 } from '@remote-desk/protocol';
 import type { SessionEvent } from '../../../../shared/api';
 import { DesktopApi } from '../core/desktop-api';
 import { FileTransfers } from '../files/file-transfers.service';
+import { summarizeStats, type ConnectionStats, type StatsSample } from '../rtc/connection-stats';
 import { TeacherPeer } from '../rtc/peer';
 import { Contacts } from './contacts.service';
 
 type RequestError = Extract<SessionEvent, { type: 'request-failed' }>['code'];
+
+const STATS_INTERVAL_MS = 1000;
 
 export interface TeacherSessionState {
   phase: 'idle' | 'connecting' | 'wrong-otp' | 'waiting-consent' | 'active';
@@ -32,6 +36,8 @@ export interface TeacherSessionState {
   activeScreenId: string | null;
   /** Data URLs by monitor id. */
   thumbnails: Record<string, string>;
+  /** How the student's computer sends the video; chosen by the teacher. */
+  quality: VideoQuality;
   /** The teacher's own switch of the shared clipboard. */
   clipboard: boolean;
   /** The same of the student. */
@@ -58,6 +64,7 @@ const IDLE: TeacherSessionState = {
   screens: [],
   activeScreenId: null,
   thumbnails: {},
+  quality: 'auto',
   clipboard: true,
   studentClipboard: true,
   elevation: 'unavailable',
@@ -76,9 +83,14 @@ export class TeacherSession {
   private readonly contacts = inject(Contacts);
   private readonly current = signal<TeacherSessionState>(IDLE);
   private readonly incoming = signal<MediaStream | null>(null);
+  private readonly measured = signal<ConnectionStats | null>(null);
   readonly state = this.current.asReadonly();
+  /** Updated every second during the session. */
+  readonly stats = this.measured.asReadonly();
   /** The picture; never exposed before the student has allowed the session. */
   readonly stream = computed(() => (this.current().phase === 'active' ? this.incoming() : null));
+
+  private readonly active = computed(() => this.current().phase === 'active');
 
   private readonly clipboardShared = computed(() => {
     const { phase, mode, clipboard, studentClipboard } = this.current();
@@ -94,6 +106,31 @@ export class TeacherSession {
   constructor() {
     this.api.onSession((event) => this.onEvent(event));
     effect(() => void this.api.enableClipboard(this.clipboardShared()));
+    effect((onCleanup) => {
+      if (!this.active()) return;
+      let previous: StatsSample | null = null;
+      let measuring = false;
+      const timer = setInterval(() => {
+        const peer = this.peer;
+        if (!peer || measuring) return;
+        measuring = true;
+        peer
+          .getStats()
+          .then((report) => {
+            if (peer !== this.peer) return;
+            const result = summarizeStats(report.values(), previous);
+            if (!result) return;
+            previous = result.sample;
+            this.measured.set(result.stats);
+          })
+          .catch((err: unknown) => console.warn('No connection statistics', err))
+          .finally(() => (measuring = false));
+      }, STATS_INTERVAL_MS);
+      onCleanup(() => {
+        clearInterval(timer);
+        this.measured.set(null);
+      });
+    });
   }
 
   async connect(deviceId: string, otp: string): Promise<void> {
@@ -129,6 +166,12 @@ export class TeacherSession {
     if (mode !== 'control' || elevation !== 'available' || elevationRequest === 'asked') return;
     this.current.update((s) => ({ ...s, elevationRequest: 'asked' }));
     this.peer?.send({ type: 'elevation.request' });
+  }
+
+  setQuality(quality: VideoQuality): void {
+    if (this.current().phase !== 'active') return;
+    this.current.update((s) => ({ ...s, quality }));
+    this.peer?.send({ type: 'video.quality', quality });
   }
 
   setClipboard(enabled: boolean): void {
@@ -268,6 +311,7 @@ export class TeacherSession {
       case 'control.mode':
       case 'screens.select':
       case 'screens.get-thumbnails':
+      case 'video.quality':
         break; // only the teacher sends them
     }
   }

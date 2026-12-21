@@ -83,6 +83,57 @@
         }
       </mat-menu>
     }
+    <button
+      mat-stroked-button
+      type="button"
+      class="connection"
+      [matMenuTriggerFor]="connectionMenu"
+      [matMenuTriggerRestoreFocus]="false"
+      (menuClosed)="focusVideo()"
+    >
+      @if (session.stats(); as stats) {
+        <span class="level" [class]="stats.level" aria-hidden="true"></span>
+        {{ t('viewer.connection.' + stats.level) }}
+      } @else {
+        {{ t('viewer.connection.measuring') }}
+      }
+    </button>
+    <mat-menu #connectionMenu="matMenu" class="rd-connection-menu">
+      @if (session.stats(); as stats) {
+        <dl class="stats" role="presentation">
+          <dt>{{ t('viewer.connection.rtt') }}</dt>
+          <dd>
+            {{
+              stats.rttMs === null ? '—' : t('viewer.connection.milliseconds', { ms: stats.rttMs })
+            }}
+          </dd>
+          <dt>{{ t('viewer.connection.loss') }}</dt>
+          <dd>{{ stats.lossPercent }}%</dd>
+          <dt>{{ t('viewer.connection.bitrate') }}</dt>
+          <dd>{{ t('viewer.connection.megabits', { value: megabits(stats.bitrateKbps) }) }}</dd>
+          <dt>{{ t('viewer.connection.picture') }}</dt>
+          <dd>{{ stats.width }}×{{ stats.height }}, {{ stats.fps }} FPS</dd>
+          <dt>{{ t('viewer.connection.route') }}</dt>
+          <dd>{{ t(stats.relay ? 'viewer.connection.relay' : 'viewer.connection.direct') }}</dd>
+        </dl>
+      }
+      <p class="heading">{{ t('viewer.quality.title') }}</p>
+      @for (quality of qualities; track quality) {
+        <button
+          mat-menu-item
+          type="button"
+          role="menuitemradio"
+          [attr.aria-checked]="session.state().quality === quality"
+          [class.current]="session.state().quality === quality"
+          (click)="session.setQuality(quality)"
+        >
+          <span class="option">
+            <span>{{ t('viewer.quality.' + quality) }}</span>
+            <span class="details">{{ t('viewer.quality.' + quality + 'Hint') }}</span>
+          </span>
+        </button>
+      }
+    </mat-menu>
     <mat-button-toggle-group
       [value]="scale()"
       (change)="setScale($event.value)"
