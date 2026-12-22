@@ -15,6 +15,8 @@
   sides see that the connection is being restored, and a file transfer goes on where it stopped. The student
   can disconnect at any time, as always. The server keeps such a session for 2 minutes.
 - The shared clipboard carries images too (up to 10 MB), for example screenshots of an error.
+- A pointer for the teacher: a laser dot and strokes that fade away, shown over the student's screen without
+  moving the student's mouse. Only while the teacher controls; Esc returns the mouse and the keyboard.
 - File manager: after a deletion or a renaming the focus no longer jumps back to the other panel.
 
 ## 0.1.0

@@ -232,6 +232,11 @@ export class StudentSession {
       case 'video.quality':
         peer.setQuality(message.quality);
         break;
+      case 'pointer.laser':
+      case 'pointer.stroke':
+      case 'pointer.hide':
+        this.api.showPointer(message); // main checks that the teacher controls
+        break;
       default:
         break; // only the student sends the others
     }

@@ -229,6 +229,15 @@ describe('the service', () => {
     expect(native.runElevatedAndWait).toHaveBeenLastCalledWith('service.exe', 'uninstall');
   });
 
+  it('waits for the service to start before it tells the status', async () => {
+    const native = system(0);
+    const states = ['stopped', 'stopped', 'running'] as const;
+    let read = 0;
+    native.serviceState = () => states[Math.min(read++, states.length - 1)]!;
+    const service = new SystemService({ native: () => native, executable: 'service.exe' });
+    expect(await service.change('install')).toEqual({ result: 'done', status: 'running' });
+  });
+
   it('tells a refused prompt from a failure', async () => {
     const declined = new SystemService({ native: () => system(null), executable: 'service.exe' });
     expect((await declined.change('install')).result).toBe('declined');

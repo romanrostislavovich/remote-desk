@@ -7,6 +7,12 @@ export const SERVICE_NAME = 'RemoteDeskService';
 
 /** Exit codes of `remote-desk-service.exe install` (see native/service/src/install.rs). */
 const NOT_PROTECTED = 2;
+/**
+ * The program returns once Windows has the change, but a service takes a moment to start or to be
+ * deleted; until then the old state would be shown.
+ */
+const SETTLE_MS = 10_000;
+const SETTLE_POLL_MS = 250;
 
 /**
  * The service program of an app installed into Program Files, or null. Windows runs it as SYSTEM,
@@ -31,6 +37,8 @@ export function serviceExecutable(options: {
 export interface SystemServiceOptions {
   native: () => NativeSystem | null;
   executable: string | null;
+  /** How long to wait for the service to start or to go after a change; for tests. */
+  settleMs?: number;
 }
 
 /** Installs, removes and looks at the RemoteDesk service (ADR-0002, stage 2). */
@@ -63,12 +71,20 @@ export class SystemService {
       );
       if (code === NOT_PROTECTED) console.error('The service is not in Program Files');
       const result = code === null ? 'declined' : code === 0 ? 'done' : 'failed';
+      if (result === 'done') await this.settle(action === 'install' ? 'running' : 'not-installed');
       return { result, status: this.status };
     } catch (err) {
       console.error(`The service could not be changed (${action})`, err);
       return { result: 'failed', status: this.status };
     } finally {
       this.changing = false;
+    }
+  }
+
+  private async settle(expected: ServiceStatus): Promise<void> {
+    const deadline = Date.now() + (this.options.settleMs ?? SETTLE_MS);
+    while (this.status !== expected && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, SETTLE_POLL_MS));
     }
   }
 }

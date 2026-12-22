@@ -9,6 +9,7 @@ import type {
   IceServer,
   InputEvent,
   Obstacle,
+  PointerMessage,
   RtcMessage,
   ScreenInfo,
   SessionEndReason,
@@ -276,6 +277,8 @@ export interface RemoteDeskApi {
   endSession(reason: SessionEndReason): Promise<void>;
   /** Student: the peer connection is broken and being restored, or works again. */
   setSessionInterrupted(interrupted: boolean): Promise<void>;
+  /** Student: the teacher's pointer. The main process shows it only in control mode. */
+  showPointer(message: PointerMessage): void;
   sendSignal(message: RtcMessage): Promise<void>;
   onSession(listener: (event: SessionEvent) => void): Unsubscribe;
 
@@ -328,6 +331,7 @@ export const IPC = {
   filesClose: 'files:close',
   endSession: 'session:end',
   setSessionInterrupted: 'session:interrupted',
+  showPointer: 'session:pointer',
   sendSignal: 'session:signal',
   sessionEvent: 'session:event',
   getBannerInfo: 'banner:get-info',

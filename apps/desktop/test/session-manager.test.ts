@@ -35,6 +35,7 @@ function setup() {
     show: vi.fn(async () => undefined as void),
     setMode: vi.fn(),
     setReconnecting: vi.fn(),
+    showPointer: vi.fn(),
     setScreen: vi.fn(),
     hide: vi.fn(),
   };
@@ -312,6 +313,34 @@ describe('control', () => {
     incoming();
     expect(await manager.respond(CONTROL)).toMatchObject({ access: 'view-only' });
     expect(manager.inputAllowed).toBe(false);
+  });
+});
+
+describe('pointer', () => {
+  const laser = { type: 'pointer.laser', screenId: MAIN.id, x: 0.5, y: 0.5 } as const;
+
+  it('is shown only while the teacher controls, on the monitor in the picture', async () => {
+    const { manager, indicators, incoming } = setup();
+    manager.showPointer(laser);
+    incoming();
+    manager.showPointer(laser);
+    expect(indicators.showPointer).not.toHaveBeenCalled();
+    await manager.respond({ ...CONTROL, screenIds: [MAIN.id, RIGHT.id] });
+    manager.showPointer(laser);
+    manager.showPointer({ ...laser, screenId: RIGHT.id });
+    expect(indicators.showPointer).toHaveBeenCalledTimes(1);
+    manager.setMode('view-only');
+    manager.showPointer(laser);
+    expect(indicators.showPointer).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not shown when the student allowed viewing only', async () => {
+    const { manager, indicators, incoming } = setup();
+    incoming();
+    await manager.respond(VIEW);
+    manager.showPointer(laser);
+    manager.showPointer({ type: 'pointer.hide' });
+    expect(indicators.showPointer).not.toHaveBeenCalled();
   });
 });
 

@@ -97,6 +97,9 @@ describe('control channel schemas', () => {
       { type: 'clipboard.set', text: 'const a = 1;' },
       { type: 'clipboard.sync', enabled: false },
       { type: 'video.quality', quality: 'sharp' },
+      { type: 'pointer.laser', screenId: '1', x: 0.5, y: 1 },
+      { type: 'pointer.stroke', screenId: '1', stroke: 3, points: [{ x: 0, y: 0.25 }], end: true },
+      { type: 'pointer.hide' },
       { type: 'screens.thumbnail', screenId: '1', image: 'data:image/jpeg;base64,/9j/4A==' },
     ];
     for (const msg of messages) expect(ControlMessageSchema.parse(roundTrip(msg))).toEqual(msg);
@@ -119,6 +122,11 @@ describe('control channel schemas', () => {
     expect(ControlMessageSchema.safeParse({ type: 'auth.skip' }).success).toBe(false);
     const quality = { type: 'video.quality', quality: 'ultra' };
     expect(ControlMessageSchema.safeParse(quality).success).toBe(false);
+    const outside = { type: 'pointer.laser', screenId: '1', x: 1.5, y: 0 };
+    expect(ControlMessageSchema.safeParse(outside).success).toBe(false);
+    const points = Array.from({ length: 65 }, () => ({ x: 0, y: 0 }));
+    const long = { type: 'pointer.stroke', screenId: '1', stroke: 1, points, end: false };
+    expect(ControlMessageSchema.safeParse(long).success).toBe(false);
   });
 });
 

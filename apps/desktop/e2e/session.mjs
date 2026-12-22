@@ -786,6 +786,42 @@ async function checkControl({ student, s, t, request, picture, ended }) {
   await seen('an arrow', `e.type === 'keyup' && e.code === 'ArrowLeft'`);
   step('the keyboard reaches the student');
 
+  const frame = await student.brightFrame();
+  await frame.eval(`(() => {
+    window.calls = [];
+    for (const name of ['laser', 'stroke', 'hide']) {
+      const draw = rdPointer[name];
+      rdPointer[name] = (...args) => {
+        calls.push(name);
+        return draw(...args);
+      };
+    }
+  })()`);
+  await t.click('Pointer');
+  await until('the pointer mode', () =>
+    t.eval(`document.querySelector('video').classList.contains('pointing')`),
+  );
+  await s.eval('seen.length = 0');
+  await mouse('mouseMoved');
+  await mouse('mousePressed', { button: 'left', clickCount: 1 });
+  const moved = { x: point.x + 30, y: point.y + 20 };
+  await t.command('Input.dispatchMouseEvent', { type: 'mouseMoved', ...moved, buttons: 1 });
+  await t.command('Input.dispatchMouseEvent', {
+    type: 'mouseReleased',
+    ...moved,
+    button: 'left',
+    clickCount: 1,
+  });
+  await until('the pointer on the student screen', () =>
+    frame.eval(`calls.includes('laser') && calls.includes('stroke')`),
+  );
+  await sleep(300);
+  assert.equal(await s.eval(`seen.filter((e) => e.type === 'mousedown').length`), 0);
+  await key('rawKeyDown', 'Escape', 'Escape');
+  await key('keyUp', 'Escape', 'Escape');
+  await until('the pointer to go away', () => frame.eval(`calls.includes('hide')`));
+  step('the pointer shows on the student screen and does not click there');
+
   await key('rawKeyDown', 'ControlLeft', 'Control', 2);
   await seen('Ctrl down', `e.type === 'keydown' && e.code === 'ControlLeft'`);
   await t.click('View only');
