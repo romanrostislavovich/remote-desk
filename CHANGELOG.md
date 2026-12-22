@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.0
+
 - The RemoteDesk service on Windows, installed by the student with a button: the teacher can answer Windows
   prompts (UAC) and work in administrator windows without restarting the app. The consent request says so.
   While the service is installed, a harmful program on the student's computer could use it to get administrator
