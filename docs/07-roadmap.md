@@ -85,6 +85,7 @@
 - [x] electron-updater (Windows), уведомление о версии (macOS).
 - [x] CI-релиз: тег `v*` собирает, проверяет и создаёт черновик в GitHub Releases.
 - [x] Публикация [0.1.0](https://github.com/romanrostislavovich/remote-desk/releases/tag/v0.1.0) (pre-release, 2026-12-20).
+- [x] Публикация [0.2.0](https://github.com/romanrostislavovich/remote-desk/releases/tag/v0.2.0) (pre-release, 2026-12-22).
 - [ ] Заявка в SignPath Foundation ([текст](signpath-application.md)), подпись в CI.
 - [x] Инструкции для студентов ([EN](install/en.md)/[RU](install/ru.md)/[UK](install/uk.md)): установка, SmartScreen, macOS-разрешения.
 
@@ -92,7 +93,7 @@
 
 ## Фаза 8 — Права администратора, этап 2 (служба)
 
-- [ ] Проверка 0.1.0 и службы в виртуальной машине (порядок изменён: служба сразу, раунд 12).
+- [ ] Проверка 0.2.0 вместе со службой в виртуальной машине ([сценарий](10-manual-testing.md)).
 - [x] `native/service` (Rust): LocalSystem, helper в сессии, захват и ввод на запросе UAC и в окнах администратора.
 - [x] Named pipe с ACL и проверкой приложения; установка и удаление службы кнопкой в приложении и установщиком.
 - [x] Отдельное security-ревью (2026-12-20), находки исправлены.
