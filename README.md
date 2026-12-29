@@ -42,7 +42,7 @@ mouse, keyboard and files. Every session needs a one-time password and the stude
 ```bash
 pnpm install
 pnpm dev                                        # сервер + первый экземпляр (студент)
-pnpm --filter @remote-desk/desktop dev:second   # второй экземпляр: переключите его в Teacher
+pnpm --filter @remote-desk/desktop dev:second   # второй экземпляр: Connection settings → I am a teacher
 ```
 
 На двух компьютерах в одной сети: запустите сервер со своим ключом и укажите в обоих приложениях

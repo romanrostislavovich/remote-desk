@@ -4,11 +4,12 @@
     "tagline": "Remote help for programming lessons"
   },
   "mode": {
-    "label": "Mode",
-    "student": "Student",
-    "teacher": "Teacher",
     "studentHint": "Share your screen with your teacher and let them help you.",
-    "teacherHint": "Connect to a student's computer with its ID and one-time password."
+    "teacherHint": "Connect to a student's computer with its ID and one-time password.",
+    "becomeTeacher": "I am a teacher",
+    "turnOnTeacher": "Turn on teacher mode",
+    "becomeStudent": "Back to student mode",
+    "cancel": "Cancel"
   },
   "settings": {
     "language": "Language"

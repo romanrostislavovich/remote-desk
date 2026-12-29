@@ -18,8 +18,13 @@ import {
 } from '../../../../shared/settings';
 import { ConnectionService } from '../core/connection.service';
 import { SettingsService } from '../core/settings.service';
+import { StudentSession } from '../student/student-session.service';
+import { TeacherSession } from '../teacher/teacher-session.service';
 
-/** Server address, display name and (for the teacher) the key, with the connection status. */
+/**
+ * Server address, display name and (for the teacher) the key, with the connection status.
+ * The teacher mode is turned on here too, only together with a name and a key.
+ */
 @Component({
   selector: 'rd-connection-settings',
   imports: [
@@ -36,9 +41,21 @@ import { SettingsService } from '../core/settings.service';
 export class ConnectionSettings {
   private readonly settingsService = inject(SettingsService);
   private readonly connectionService = inject(ConnectionService);
+  private readonly studentSession = inject(StudentSession);
+  private readonly teacherSession = inject(TeacherSession);
 
   protected readonly connection = this.connectionService.state;
   protected readonly isTeacher = computed(() => this.settingsService.settings().mode === 'teacher');
+  /** The student has asked for the teacher mode but has not saved the key yet. */
+  protected readonly becomingTeacher = signal(false);
+  protected readonly inSession = computed(
+    () =>
+      this.teacherSession.state().phase !== 'idle' || this.studentSession.state().phase !== 'idle',
+  );
+  protected readonly needsAttention = computed(() => {
+    const { status, error } = this.connection();
+    return status === 'setup-required' || error === 'BAD_TEACHER_KEY';
+  });
 
   // Editable copies; they follow the saved value when it changes.
   private readonly savedUrl = computed(() => this.settingsService.settings().serverUrl);
@@ -53,21 +70,43 @@ export class ConnectionSettings {
   protected readonly urlValid = computed(() => ServerUrlSchema.safeParse(this.serverUrl()).success);
   protected readonly insecure = computed(() => isInsecureServerUrl(this.serverUrl()));
 
+  protected readonly canSave = computed(() => {
+    if (!this.urlValid()) return false;
+    if (!this.becomingTeacher()) return true;
+    const hasKey = this.teacherKey().trim() !== '' || this.connection().hasTeacherKey;
+    return !this.inSession() && this.displayName().trim() !== '' && hasKey;
+  });
+
+  protected cancelTeacher(): void {
+    this.becomingTeacher.set(false);
+    this.teacherKey.set('');
+  }
+
+  /** The key stays on this computer. */
+  protected async becomeStudent(): Promise<void> {
+    if (this.inSession()) return;
+    await this.settingsService.update({ mode: 'student' });
+  }
+
   protected setModifierMapping(modifierMapping: ModifierMapping): void {
     void this.settingsService.update({ modifierMapping });
   }
 
   protected async save(event: Event): Promise<void> {
     event.preventDefault();
-    if (!this.urlValid()) return;
+    if (!this.canSave()) return;
+    const becomingTeacher = this.becomingTeacher();
+    const key = this.teacherKey().trim();
+    // Before the mode: the first connection as the teacher already uses the new key.
+    if (becomingTeacher && key) await this.connectionService.setTeacherKey(key);
     await this.settingsService.update({
       serverUrl: this.serverUrl(),
       displayName: this.displayName(),
+      ...(becomingTeacher ? { mode: 'teacher' } : {}),
     });
-    const key = this.teacherKey().trim();
-    if (this.isTeacher() && key) {
+    if (!becomingTeacher && this.isTeacher() && key) {
       await this.connectionService.setTeacherKey(key);
-      this.teacherKey.set('');
     }
+    this.cancelTeacher();
   }
 }

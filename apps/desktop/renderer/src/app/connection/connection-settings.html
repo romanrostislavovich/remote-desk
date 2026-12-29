@@ -1,5 +1,5 @@
 <ng-container *transloco="let t">
-  <mat-expansion-panel class="panel" [expanded]="connection().status === 'setup-required'">
+  <mat-expansion-panel class="panel" [expanded]="needsAttention()">
     <mat-expansion-panel-header>
       <mat-panel-title>{{ t('connection.title') }}</mat-panel-title>
       <mat-panel-description class="status" role="status">
@@ -45,7 +45,7 @@
         }
       </mat-form-field>
 
-      @if (isTeacher()) {
+      @if (isTeacher() || becomingTeacher()) {
         <mat-form-field appearance="outline">
           <mat-label>{{ t('connection.teacherKey') }}</mat-label>
           <input
@@ -61,7 +61,9 @@
             <mat-hint>{{ t('connection.teacherKeySaved') }}</mat-hint>
           }
         </mat-form-field>
+      }
 
+      @if (isTeacher()) {
         <mat-form-field appearance="outline">
           <mat-label>{{ t('connection.modifiers') }}</mat-label>
           <mat-select
@@ -75,9 +77,29 @@
         </mat-form-field>
       }
 
-      <button class="save" mat-flat-button type="submit" [disabled]="!urlValid()">
-        {{ t('connection.save') }}
-      </button>
+      <div class="actions">
+        @if (isTeacher()) {
+          <button mat-button type="button" [disabled]="inSession()" (click)="becomeStudent()">
+            {{ t('mode.becomeStudent') }}
+          </button>
+        } @else if (becomingTeacher()) {
+          <button mat-button type="button" (click)="cancelTeacher()">
+            {{ t('mode.cancel') }}
+          </button>
+        } @else {
+          <button
+            mat-button
+            type="button"
+            [disabled]="inSession()"
+            (click)="becomingTeacher.set(true)"
+          >
+            {{ t('mode.becomeTeacher') }}
+          </button>
+        }
+        <button mat-flat-button type="submit" [disabled]="!canSave()">
+          {{ becomingTeacher() ? t('mode.turnOnTeacher') : t('connection.save') }}
+        </button>
+      </div>
     </form>
   </mat-expansion-panel>
 </ng-container>

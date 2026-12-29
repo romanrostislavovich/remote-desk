@@ -63,17 +63,25 @@ async function run() {
   step('the student is online');
 
   await t.hasText('Device ID');
-  await t.click('Teacher');
-  await t.hasText('Enter your name');
+  await t.click('I am a teacher');
   await t.fill('serverUrl', `ws://127.0.0.1:${PORT}`);
   await t.fill('displayName', 'Anna');
   await t.fill('teacherKey', 'wrong');
-  await t.click('Save');
+  await t.click('Turn on teacher mode');
   await t.hasText('Wrong teacher key');
   await t.fill('teacherKey', TEACHER_KEY);
   await t.click('Save');
   await t.hasText('Connected to the server');
   step('the teacher is online, a wrong key is rejected');
+
+  await t.click('Back to student mode');
+  await t.hasText('Device ID');
+  await t.click('I am a teacher');
+  // Enabled without typing a key: the saved one is used.
+  await t.click('Turn on teacher mode');
+  await t.hasText('Connect to a student');
+  await t.hasText('Connected to the server');
+  step('the teacher mode is turned off and on again with the saved key');
 
   const password = () =>
     until('the password', () =>
@@ -233,7 +241,7 @@ async function checkElevation({ student, s, t, request, deviceId }) {
   })()`);
   const tell = (obstacle) =>
     s.eval(
-      `controlChannel.send(JSON.stringify({ type: 'system.obstacle', obstacle: ${obstacle} }))`,
+      `controlChannel.send(JSON.stringify({ type: 'system.obstacle', obstacle: ${obstacle}, assisted: false }))`,
     );
   await request(t);
   await s.click('Allow control');

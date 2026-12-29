@@ -8,17 +8,6 @@
       <span class="version">{{ app.value()?.version }}</span>
       <span class="spacer"></span>
 
-      <mat-button-toggle-group
-        [value]="mode()"
-        [disabled]="inSession()"
-        (change)="setMode($event.value)"
-        [attr.aria-label]="t('mode.label')"
-        hideSingleSelectionIndicator
-      >
-        <mat-button-toggle value="student">{{ t('mode.student') }}</mat-button-toggle>
-        <mat-button-toggle value="teacher">{{ t('mode.teacher') }}</mat-button-toggle>
-      </mat-button-toggle-group>
-
       <mat-form-field class="language" subscriptSizing="dynamic" appearance="outline">
         <mat-select
           [value]="language()"

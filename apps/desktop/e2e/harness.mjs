@@ -101,7 +101,10 @@ export class Page {
     );
   }
 
-  fill(name, value) {
+  async fill(name, value) {
+    await until(`field "${name}"`, () =>
+      this.eval(`!!document.querySelector('input[name=${name}]')`),
+    );
     return this.eval(`(() => {
       const input = document.querySelector('input[name=${name}]');
       input.value = ${JSON.stringify(value)};
