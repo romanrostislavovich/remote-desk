@@ -27,6 +27,20 @@ export const SessionEndReasonSchema = z.enum([
   'restarting',
 ]);
 
+/** What exactly went wrong with `capture-failed`. A code, never a text from the computer. */
+export const CaptureFailureSchema = z.enum([
+  /** macOS: screen recording is not allowed. */
+  'no-permission',
+  /** The frame, the banner or the hotkey could not be shown. */
+  'indicators',
+  /** The system gives no pictures of the screens. */
+  'no-sources',
+  /** It is not known which picture belongs to the chosen monitor. */
+  'monitor-not-found',
+  /** The capture of the found monitor did not start. */
+  'not-started',
+]);
+
 export const SessionRequestSchema = z.object({
   type: z.literal('session.request'),
   deviceId: DeviceIdSchema,
@@ -69,6 +83,8 @@ export const SessionEndSchema = z.object({
   type: z.literal('session.end'),
   sessionId: SessionIdSchema,
   reason: SessionEndReasonSchema,
+  /** An unknown code of a newer version must not keep the session from ending. */
+  detail: CaptureFailureSchema.optional().catch(undefined),
 });
 
 const sdp = z.string().min(1).max(200_000);
@@ -105,6 +121,7 @@ export const RtcMessageSchema = z.discriminatedUnion('type', [
 ]);
 
 export type SessionEndReason = z.infer<typeof SessionEndReasonSchema>;
+export type CaptureFailure = z.infer<typeof CaptureFailureSchema>;
 export type SessionIncoming = z.infer<typeof SessionIncomingSchema>;
 export type SessionReady = z.infer<typeof SessionReadySchema>;
 export type SessionEnd = z.infer<typeof SessionEndSchema>;

@@ -201,6 +201,24 @@ describe('signaling', () => {
     expect(await s.next()).toEqual(offer);
   });
 
+  it('relays why the screen capture failed', async () => {
+    const s = await student();
+    const t = await teacher();
+    const sessionId = await startSession(t, s);
+    const end = { type: 'session.end', sessionId, reason: 'capture-failed' };
+    s.send({ ...end, detail: 'monitor-not-found' });
+    expect(await t.next()).toEqual({ ...end, detail: 'monitor-not-found' });
+  });
+
+  it('ends the session even if the detail is unknown', async () => {
+    const s = await student();
+    const t = await teacher();
+    const sessionId = await startSession(t, s);
+    const end = { type: 'session.end', sessionId, reason: 'capture-failed' };
+    s.send({ ...end, detail: 'C:\\Users\\Ivan' });
+    expect(await t.next()).toEqual(end);
+  });
+
   it('tells a side that comes back too late why the session ended', async () => {
     const s = await student();
     const t = await teacher();

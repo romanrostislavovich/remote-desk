@@ -2,12 +2,6 @@
   @let state = session.state();
   <p class="hint">{{ t('mode.teacherHint') }}</p>
 
-  @if (state.error; as error) {
-    <p class="message" role="status">{{ t('error.' + error) }}</p>
-  } @else if (state.endReason) {
-    <p class="message" role="status">{{ t('ended.' + state.endReason) }}</p>
-  }
-
   <mat-card appearance="outlined" class="card">
     <mat-card-header>
       <mat-card-title>{{ t('teacher.title') }}</mat-card-title>
@@ -53,6 +47,19 @@
           <p class="error" role="alert">
             {{ t('teacher.otpWrong', { count: state.attemptsLeft }) }}
           </p>
+        }
+
+        <!-- Next to the button: above the form it is easy to miss. -->
+        @if (state.error; as error) {
+          <p class="message problem" role="alert">{{ t('error.' + error) }}</p>
+        } @else if (state.endReason; as reason) {
+          <div class="message" [class.problem]="problem()" role="alert">
+            <p>{{ t('ended.' + reason) }}</p>
+            @if (reason === 'capture-failed') {
+              <p>{{ t('captureFailed.' + (state.endDetail ?? 'unknown')) }}</p>
+              <p>{{ t('captureFailed.newPassword') }}</p>
+            }
+          </div>
         }
 
         @if (!idle() && !wrongOtp()) {

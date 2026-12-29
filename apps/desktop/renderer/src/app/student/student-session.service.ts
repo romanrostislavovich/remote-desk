@@ -1,6 +1,7 @@
 import { Injectable, computed, effect, inject, resource, signal } from '@angular/core';
 import type {
   AuthOk,
+  CaptureFailure,
   ControlMessage,
   ControlMode,
   Obstacle,
@@ -39,6 +40,8 @@ export interface StudentSessionState {
   reconnecting: boolean;
   /** Why the previous session ended; shown until the next one. */
   endReason: SessionEndReason | null;
+  /** More about `capture-failed`, if known. */
+  endDetail: CaptureFailure | null;
 }
 
 const IDLE: StudentSessionState = {
@@ -54,6 +57,7 @@ const IDLE: StudentSessionState = {
   activity: [],
   reconnecting: false,
   endReason: null,
+  endDetail: null,
 };
 const MAX_FRAME_RATE = 30;
 const MAX_ACTIVITY = 500;
@@ -457,7 +461,12 @@ export class StudentSession {
         this.clipboardImages = null;
         this.peer?.close();
         this.peer = null;
-        this.current.update(({ activity }) => ({ ...IDLE, activity, endReason: event.reason }));
+        this.current.update(({ activity }) => ({
+          ...IDLE,
+          activity,
+          endReason: event.reason,
+          endDetail: event.detail ?? null,
+        }));
         break;
     }
   }

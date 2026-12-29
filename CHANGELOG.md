@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Windows: with two or more monitors the screen could not be shown when Windows falls back to its older way of capture;
+  the session ended right after the consent. The monitor is now found there too, and never guessed.
+- When a session does not start, the teacher sees the message next to the "Connect" button, with the reason and what to do.
+- macOS: a session cannot be allowed until screen recording is turned on; the request says how to do it.
+- The server logs the system, the app version and the reason of a failed screen capture.
+
 ## 0.3.0
 
 - Students no longer choose a role: the Student / Teacher switch at the top of the window is gone. The teacher turns

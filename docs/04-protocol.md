@@ -19,7 +19,7 @@ Format: `{ "type": string, ...payload }`. The protocol version is sent in `hello
 | `session.resumed` | S → both | `{sessionId}` | The side is back; the teacher restores P2P (ICE restart) if it was lost |
 | `rtc.offer` / `rtc.answer` | C ↔ S ↔ C | `{sessionId, sdp}` | Forwarded |
 | `rtc.ice` | C ↔ S ↔ C | `{sessionId, candidate}` | Forwarded |
-| `session.end` | any | `{sessionId, reason}` | |
+| `session.end` | any | `{sessionId, reason, detail?}` | `detail` only explains `capture-failed` |
 | `error` | S → C | `{code, message}` | `DEVICE_OFFLINE`, `DEVICE_BUSY`, `BAD_TEACHER_KEY`, `ID_TAKEN`, `VERSION_MISMATCH`, `RATE_LIMITED`… |
 
 The WebSocket path is `/ws`. Rules:
@@ -30,6 +30,9 @@ The WebSocket path is `/ws`. Rules:
 - `session.end.reason`: `declined`, `student-ended`, `teacher-ended`, `peer-disconnected`,
   `consent-timeout` (60 s without an answer), `otp-timeout` (2 min without the right password), `too-many-attempts`,
   `restarting` (a restart with administrator rights), `connection-failed`, `capture-failed`.
+- `session.end.detail` with `capture-failed`: `no-permission` (macOS), `indicators`, `no-sources`, `monitor-not-found`,
+  `not-started`. The other side shows it and the server logs it. It is optional and an unknown value is ignored, so the
+  protocol version stays the same.
 - **Recovery** (phase 9, [round 13](09-open-questions.md#round-13-before-phase-9-)): when a side loses signaling, the
   session does not end at once. The server waits for this side for `SESSION_RECOVERY_MS` (2 min), and the device stays
   busy all this time (`DEVICE_BUSY`). The side that is back sends `session.resume` with the token of its side (the student

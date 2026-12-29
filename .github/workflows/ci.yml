@@ -113,6 +113,12 @@ jobs:
         if: runner.os == 'Windows'
         timeout-minutes: 10
         run: pnpm --filter @remote-desk/desktop test:e2e --expect-control --app=release/win-unpacked/RemoteDesk.exe
+      # Windows may have no DXGI: then Electron does not name the sources of the screen capture.
+      - name: Picture with the fallback capture
+        if: runner.os == 'Windows'
+        timeout-minutes: 5
+        working-directory: apps/desktop
+        run: node e2e/capture-fallback.mjs --app=release/win-unpacked/RemoteDesk.exe
       # Installs the app into Program Files, the service through the app, and a session that uses it.
       - name: Service end to end
         if: runner.os == 'Windows'

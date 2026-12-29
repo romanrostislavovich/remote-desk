@@ -176,7 +176,19 @@ describe('student session', () => {
     incoming();
     expect(await manager.respond(VIEW)).toBeNull();
     expect(manager.captureAllowed).toBe(false);
-    expect(sent).toEqual([{ type: 'session.end', sessionId: ID, reason: 'capture-failed' }]);
+    expect(sent).toEqual([
+      { type: 'session.end', sessionId: ID, reason: 'capture-failed', detail: 'indicators' },
+    ]);
+  });
+
+  it('tells both sides why the capture failed', async () => {
+    const { manager, sent, events, incoming } = setup();
+    incoming();
+    await manager.respond(VIEW);
+    manager.end('capture-failed', 'monitor-not-found');
+    const failure = { reason: 'capture-failed', detail: 'monitor-not-found' };
+    expect(sent.at(-1)).toEqual({ type: 'session.end', sessionId: ID, ...failure });
+    expect(events.at(-1)).toEqual({ type: 'ended', ...failure });
   });
 
   it('does not activate a session that ended while the indicators were loading', async () => {

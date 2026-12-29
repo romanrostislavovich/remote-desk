@@ -14,7 +14,12 @@
         </div>
       }
       @if (state.endReason; as reason) {
-        <p class="ended" role="status">{{ t('ended.' + reason) }}</p>
+        <p class="ended" role="status">
+          {{ t('ended.' + reason) }}
+          @if (reason === 'capture-failed') {
+            {{ t('captureFailed.' + (state.endDetail ?? 'unknown')) }}
+          }
+        </p>
       }
 
       @if (state.activity.length) {
@@ -102,6 +107,9 @@
               }
             </fieldset>
           }
+          @if (screenBlocked()) {
+            <rd-mac-permissions [missing]="['screen']" />
+          }
           @if (capabilities.value()?.control) {
             <p class="control-text">{{ t('student.controlText') }}</p>
             <ul class="control-list">
@@ -127,7 +135,7 @@
           <button
             mat-stroked-button
             type="button"
-            [disabled]="!selectedScreens().length"
+            [disabled]="!selectedScreens().length || screenBlocked()"
             (click)="session.accept('view-only', selectedScreens())"
           >
             {{ t('student.allowView') }}
@@ -136,7 +144,7 @@
             <button
               mat-flat-button
               type="button"
-              [disabled]="!selectedScreens().length"
+              [disabled]="!selectedScreens().length || screenBlocked()"
               (click)="session.accept('control', selectedScreens())"
             >
               {{ t('student.allowControl') }}

@@ -1,5 +1,6 @@
 import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import type {
+  CaptureFailure,
   ControlMessage,
   ControlMode,
   Elevation,
@@ -55,6 +56,8 @@ export interface TeacherSessionState {
   reconnecting: boolean;
   /** Why the previous attempt or session ended; shown until the next one. */
   endReason: SessionEndReason | null;
+  /** More about `capture-failed`, if known. */
+  endDetail: CaptureFailure | null;
   error: RequestError | null;
 }
 
@@ -77,6 +80,7 @@ const IDLE: TeacherSessionState = {
   assisted: false,
   reconnecting: false,
   endReason: null,
+  endDetail: null,
   error: null,
 };
 
@@ -254,6 +258,7 @@ export class TeacherSession {
         this.current.set({
           ...IDLE,
           endReason: event.reason === 'teacher-ended' ? null : event.reason,
+          endDetail: event.detail ?? null,
         });
         break;
       case 'incoming':

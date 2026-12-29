@@ -4,6 +4,7 @@ import { WebSocket, type RawData } from 'ws';
 import {
   ClientMessageSchema,
   PROTOCOL_VERSION,
+  type CaptureFailure,
   type ClientMessage,
   type ErrorCode,
   type Hello,
@@ -29,11 +30,18 @@ interface Client {
   socket: WebSocket;
   ip: string;
   alive: boolean;
+  /** What the app says about itself; only for the log. */
+  app: { os: Hello['os']; appVersion: string } | null;
   identity: { role: 'student'; deviceId: string } | { role: 'teacher'; name: string } | null;
   session: Session | null;
 }
 
 type Side = 'teacher' | 'student';
+
+interface Ending {
+  reason: SessionEndReason;
+  detail?: CaptureFailure | undefined;
+}
 
 interface Session {
   id: string;
@@ -63,7 +71,7 @@ export class SignalingHub {
   private readonly students = new Map<string, Client>();
   private readonly sessions = new Map<string, Session>();
   /** Why recent sessions ended, for a side that comes back too late. Cleared with the pings. */
-  private readonly ended = new Map<string, { reason: SessionEndReason; at: number }>();
+  private readonly ended = new Map<string, Ending & { at: number }>();
   private readonly teacherKeyDigest: Buffer;
   private readonly failedAuth = new RateLimiter(10, MINUTE);
   private readonly registrations = new RateLimiter(20, 60 * MINUTE);
@@ -77,7 +85,7 @@ export class SignalingHub {
   }
 
   accept(socket: WebSocket, ip: string): void {
-    const client: Client = { socket, ip, alive: true, identity: null, session: null };
+    const client: Client = { socket, ip, alive: true, app: null, identity: null, session: null };
     this.clients.add(client);
 
     const helloTimer = setTimeout(() => {
@@ -169,7 +177,8 @@ export class SignalingHub {
         previous.socket.close(CLOSE_REPLACED, 'replaced');
       }
     }
-    this.options.log.info({ role: hello.role }, 'client online');
+    client.app = { os: hello.os, appVersion: hello.appVersion.slice(0, 32) };
+    this.options.log.info({ role: hello.role, ...client.app }, 'client online');
     this.send(client, { type: 'hello.ok' });
   }
 
@@ -236,7 +245,10 @@ export class SignalingHub {
     teacher.session = session;
     student.session = session;
     this.sessions.set(session.id, session);
-    this.options.log.info({ sessionId: session.id }, 'session created');
+    this.options.log.info(
+      { sessionId: session.id, student: student.app, teacher: teacher.app },
+      'session created',
+    );
 
     this.send(student, {
       type: 'session.incoming',
@@ -284,8 +296,8 @@ export class SignalingHub {
         session.student.identity?.role !== 'student' ||
         session.student.identity.deviceId === identity.deviceId);
     if (!session || !side || !valid) {
-      const reason = this.ended.get(sessionId)?.reason ?? 'peer-disconnected';
-      this.send(client, { type: 'session.end', sessionId, reason });
+      const { reason, detail } = this.ended.get(sessionId) ?? { reason: 'peer-disconnected' };
+      this.send(client, { type: 'session.end', sessionId, reason, detail });
       return;
     }
     const previous = session[side];
@@ -316,14 +328,15 @@ export class SignalingHub {
     session.detached.add(side);
     this.options.log.info({ sessionId: session.id, side }, 'session waits for a side');
     session.recoveryTimer ??= setTimeout(
-      () => this.finish(session, 'peer-disconnected', null),
+      () => this.finish(session, { reason: 'peer-disconnected' }, null),
       this.options.sessionRecoveryMs,
     );
   }
 
   private onSessionEnd(client: Client, message: SessionEnd): void {
     // Both sides may end the session at the same moment: a late message is not an error.
-    if (client.session?.id === message.sessionId) this.endSession(client, message.reason);
+    const { session } = client;
+    if (session?.id === message.sessionId) this.finish(session, message, client);
   }
 
   private relay(client: Client, message: RtcMessage): void {
@@ -340,24 +353,19 @@ export class SignalingHub {
     this.send(fromTeacher ? session.student : session.teacher, message);
   }
 
-  /** Ends the client's session, if any, and tells the other side why. */
-  private endSession(client: Client, reason: SessionEndReason): void {
-    if (client.session) this.finish(client.session, reason, client);
-  }
-
   /** Tells every connected side of the session except `from` why it is over. */
-  private finish(session: Session, reason: SessionEndReason, from: Client | null): void {
+  private finish(session: Session, { reason, detail }: Ending, from: Client | null): void {
     clearTimeout(session.recoveryTimer);
     this.sessions.delete(session.id);
-    this.ended.set(session.id, { reason, at: Date.now() });
+    this.ended.set(session.id, { reason, detail, at: Date.now() });
     for (const side of ['teacher', 'student'] as const) {
       const client = session[side];
       if (client.session !== session) continue; // detached
       client.session = null;
       if (client !== from)
-        this.send(client, { type: 'session.end', sessionId: session.id, reason });
+        this.send(client, { type: 'session.end', sessionId: session.id, reason, detail });
     }
-    this.options.log.info({ sessionId: session.id, reason }, 'session ended');
+    this.options.log.info({ sessionId: session.id, reason, detail }, 'session ended');
   }
 
   private onClose(client: Client): void {

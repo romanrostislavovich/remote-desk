@@ -55,5 +55,9 @@ export class StudentHome {
   });
 
   protected readonly capabilities = this.session.capabilities;
+  /** macOS would refuse the capture, so the session cannot be allowed yet. */
+  protected readonly screenBlocked = computed(
+    () => this.capabilities.value()?.missingPermissions.includes('screen') ?? false,
+  );
   protected readonly displays = resource({ loader: () => this.desktop.api.getDisplays() });
 }
