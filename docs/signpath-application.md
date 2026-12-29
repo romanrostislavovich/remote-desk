@@ -1,19 +1,19 @@
-# Заявка в SignPath Foundation
+# Application to SignPath Foundation
 
-Заявку подаёт владелец репозитория на [signpath.org/apply](https://signpath.org/apply) **после публикации первого
-релиза**: условия требуют уже выпущенной программы. Условия: [signpath.org/terms](https://signpath.org/terms.html).
+The owner of the repository applies at [signpath.org/apply](https://signpath.org/apply) **after the first release has been
+published**: the terms require a program that is already released. Terms: [signpath.org/terms](https://signpath.org/terms.html).
 
-## До подачи
+## Before applying
 
-- [x] Опубликован релиз 0.1.0 с установщиком.
-- [ ] На GitHub включена двухфакторная аутентификация (обязательное условие; понадобится и для SignPath).
-- [ ] У репозитория заполнено описание (About), например: `Remote control for programming lessons, with the
+- [x] Release 0.1.0 with an installer is published.
+- [ ] Two-factor authentication is on for GitHub (a mandatory condition; SignPath will need it too).
+- [ ] The repository has a description (About), for example: `Remote control for programming lessons, with the
       student's consent for every session`.
-- [x] Лицензия MIT, без закрытых компонентов.
-- [x] [Политика подписи](code-signing-policy.md) и [политика приватности](privacy.md), ссылки на главной странице.
-- [x] Есть удаление программы, все сборки делает GitHub Actions.
+- [x] The MIT license, no closed components.
+- [x] [Code signing policy](code-signing-policy.md) and [privacy policy](privacy.md), links on the main page.
+- [x] The program can be removed, GitHub Actions makes all builds.
 
-## Ответы для формы
+## Answers for the form
 
 - **Project name:** RemoteDesk
 - **Repository:** https://github.com/romanrostislavovich/remote-desk
@@ -26,18 +26,18 @@
   > screen and helps with the mouse, keyboard and files. It is made with Electron, Angular and Rust; the server is
   > self-hosted.
 
-- **Why it is not a potentially unwanted program** (о программе удалённого управления спросят почти наверняка):
+- **Why it is not a potentially unwanted program** (they will almost certainly ask this about a remote control program):
 
   > There is no unattended access and no hidden mode. Every session needs a new one-time password that the student reads
   > out and a click on "Allow". A frame around the screen and a banner with a Disconnect button are visible until the
   > end and cannot be turned off. The app has no analytics. Administrator rights need the UAC prompt to be confirmed by
   > the student.
 
-## После одобрения
+## After the approval
 
-1. Подключить SignPath к репозиторию, добавить токен в секреты GitHub.
-2. В `release.yml` между сборкой и черновиком подписывать `RemoteDesk.exe`, `remote-desk-native.node`, деинсталлятор и
-   установщик; после подписи пересчитать `latest.yml` (SHA-512) и `.blockmap`.
-3. Указать издателя в `electron-builder.yml` (`win.signtoolOptions.publisherName: SignPath Foundation`): тогда
-   приложение примет обновление только с этой подписью.
-4. Убрать предупреждения об отсутствии подписи из `docs/install/`, `docs/release-footer.md` и политики подписи.
+1. Connect SignPath to the repository, add the token to the GitHub secrets.
+2. In `release.yml`, between the build and the draft, sign `RemoteDesk.exe`, `remote-desk-native.node`, the uninstaller and
+   the installer; after signing, compute `latest.yml` (SHA-512) and `.blockmap` again.
+3. Name the publisher in `electron-builder.yml` (`win.signtoolOptions.publisherName: SignPath Foundation`): the app will
+   then accept an update only with this signature.
+4. Remove the warnings about the missing signature from `docs/install/`, `docs/release-footer.md` and the signing policy.

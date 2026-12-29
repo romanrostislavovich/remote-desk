@@ -1,32 +1,32 @@
-# 08. Skills и агенты для Claude Code
+# 08. Skills and agents for Claude Code
 
-Решение: **заводим все сразу** (фаза 0). Файлы:
-- агенты → `.claude/agents/<name>.md`;
+Decision: **create all of them at once** (phase 0). Files:
+- agents → `.claude/agents/<name>.md`;
 - skills → `.claude/skills/<name>/SKILL.md`.
 
-Содержимое агентов и skills пишется **на английском** (как и код). Общение с пользователем — на русском.
+The contents of agents and skills are written **in English** (like the code). The user is addressed in Russian.
 
 ---
 
-## Агенты
+## Agents
 
-| Агент | Экспертиза | Когда звать |
+| Agent | Expertise | When to call |
 |-------|-----------|-------------|
-| **`architect`** | Архитектура, декомпозиция фаз, ADR, согласованность `docs/` | Перед фазой, спорные решения |
-| **`designer`** | Брендинг RemoteDesk (лого, иконки приложения/трея, палитра, типографика), UX-макеты экранов Student/Teacher, правила оформления для Angular | Фаза 0 (бренд), перед каждым новым экраном |
-| **`webrtc-expert`** | PeerConnection, ICE/TURN, SDP, data channels, кодеки для screen content, `getStats()` | Соединение, качество, задержка, файловый движок |
-| **`native-windows-expert`** | Win32: `SendInput`, scan codes, DPI, UIPI, UAC, Secure Desktop, службы, токены, named pipes; Rust crate `windows` | Ввод на Windows, повышение прав, служба (фаза 8) |
-| **`native-macos-expert`** | CGEvent, ScreenCaptureKit, TCC-разрешения, ad-hoc подпись, keycodes | Ввод/захват/разрешения на macOS |
-| **`rust-engineer`** | napi-rs, сборка prebuilds, кросс-компиляция, `clippy`, безопасный FFI | `packages/native`, `native/service` |
-| **`electron-expert`** | main/preload/renderer, IPC, безопасность Electron, `desktopCapturer`, tray, electron-builder, updater | Desktop-оболочка, упаковка |
-| **`angular-engineer`** | Angular (standalone, signals), Angular Material, Transloco, перехват ввода над `<video>`, доступность | UI обоих режимов |
+| **`architect`** | Architecture, decomposition of phases, ADRs, consistency of `docs/` | Before a phase, contested decisions |
+| **`designer`** | RemoteDesk branding (logo, app/tray icons, palette, typography), UX mockups of the Student/Teacher screens, design rules for Angular | Phase 0 (brand), before every new screen |
+| **`webrtc-expert`** | PeerConnection, ICE/TURN, SDP, data channels, codecs for screen content, `getStats()` | Connection, quality, delay, file engine |
+| **`native-windows-expert`** | Win32: `SendInput`, scan codes, DPI, UIPI, UAC, Secure Desktop, services, tokens, named pipes; the Rust crate `windows` | Input on Windows, elevation, the service (phase 8) |
+| **`native-macos-expert`** | CGEvent, ScreenCaptureKit, TCC permissions, ad-hoc signature, keycodes | Input/capture/permissions on macOS |
+| **`rust-engineer`** | napi-rs, prebuilds, cross-compilation, `clippy`, safe FFI | `packages/native`, `native/service` |
+| **`electron-expert`** | main/preload/renderer, IPC, Electron security, `desktopCapturer`, tray, electron-builder, updater | Desktop shell, packaging |
+| **`angular-engineer`** | Angular (standalone, signals), Angular Material, Transloco, input capture over `<video>`, accessibility | UI of both modes |
 | **`backend-engineer`** | Fastify, ws signaling, SQLite, rate limiting, TURN REST creds | `apps/server` |
-| **`devops-engineer`** | Docker, coturn, Caddy, VPS, GitHub Actions, SignPath | Инфраструктура, CI/CD |
-| **`security-reviewer`** | Угрозы remote-control ПО, Electron hardening, привилегированные компоненты Windows, path traversal | После изменений в auth/input/files/elevation, перед релизом (только чтение) |
-| **`qa-tester`** | Тест-планы, Vitest, Playwright for Electron, сетевые сценарии, ручные чек-листы ОС | После каждой фичи |
-| **`i18n-reviewer`** | Полнота и качество переводов en/ru/uk, плюрализация, длина строк в UI | После изменений в UI-текстах |
+| **`devops-engineer`** | Docker, coturn, Caddy, VPS, GitHub Actions, SignPath | Infrastructure, CI/CD |
+| **`security-reviewer`** | Threats of remote control software, Electron hardening, privileged Windows components, path traversal | After changes in auth/input/files/elevation, before a release (read only) |
+| **`qa-tester`** | Test plans, Vitest, Playwright for Electron, network scenarios, manual OS checklists | After every feature |
+| **`i18n-reviewer`** | Completeness and quality of the en/ru/uk translations, plurals, length of strings in the UI | After changes in UI texts |
 
-Пример — `.claude/agents/webrtc-expert.md`:
+Example, `.claude/agents/webrtc-expert.md`:
 
 ```markdown
 ---
@@ -48,24 +48,24 @@ Rules:
 
 ## Skills
 
-| Skill | Что делает |
+| Skill | What it does |
 |-------|-----------|
-| **`dev-stack`** | Поднять локальное окружение: `docker compose -f infra/docker-compose.dev.yml up` + два экземпляра приложения (Student/Teacher, разные `--user-data-dir`) |
-| **`protocol-change`** | zod-схема в `packages/protocol` → `docs/04-protocol.md` → обработчики server/student/teacher → round-trip тест → `PROTOCOL_VERSION`, если ломающее |
-| **`add-input-event`** | Новое событие ввода: протокол → перехват в Teacher → `packages/native` (Win + macOS) → тест → ручная проверка |
-| **`keymap-update`** | Обновить таблицы `KeyboardEvent.code` → Windows scan code/VK и macOS CGKeyCode, прогнать тест покрытия |
-| **`native-build`** | Собрать napi-rs addon для текущей платформы/всех таргетов, проверить загрузку в Electron |
-| **`webrtc-debug`** | Диагностика: `getStats()`, тип кандидатов (host/srflx/relay), логи coturn, TURN-only прогон |
-| **`multi-monitor-test`** | Чек-лист: 2+ мониторов, разные DPI, монитор слева/сверху, hot-plug, смена разрешения |
-| **`file-transfer-test`** | 0 байт, >4 ГБ, юникод и эмодзи в именах, `..` и `CON` в путях, папка с 10k файлов, отмена, обрыв, нехватка места |
-| **`elevation-test`** | Чистая Windows VM: установка Node.js/VS Code через RemoteDesk, UAC, окна админа, хоткей отключения поверх админ-окна |
-| **`i18n-add-key`** | Добавить строку UI во все языки (en/ru/uk), проверить скриптом отсутствующие ключи |
-| **`angular-feature`** | Сгенерировать standalone-компонент/сервис по конвенциям проекта (структура, signals, Transloco, стили бренда) |
-| **`release`** | Bump версии, changelog, сборка CI, подпись (SignPath), GitHub Release, проверка автообновления |
-| **`deploy-server`** | Сборка образа → VPS → `docker compose pull && up -d` → `/health` → smoke-тест signaling и TURN |
-| **`adr`** | Новый ADR в `docs/adr/NNNN-title.md` + обновление ссылок и `09-open-questions.md` |
+| **`dev-stack`** | Start the local environment: `docker compose -f infra/docker-compose.dev.yml up` + two instances of the app (Student/Teacher, different `--user-data-dir`) |
+| **`protocol-change`** | zod schema in `packages/protocol` → `docs/04-protocol.md` → server/student/teacher handlers → round-trip test → `PROTOCOL_VERSION` if it is breaking |
+| **`add-input-event`** | A new input event: protocol → capture in the teacher app → `packages/native` (Win + macOS) → test → manual check |
+| **`keymap-update`** | Update the tables `KeyboardEvent.code` → Windows scan code/VK and macOS CGKeyCode, run the coverage test |
+| **`native-build`** | Build the napi-rs addon for the current platform/all targets, check that it loads in Electron |
+| **`webrtc-debug`** | Diagnostics: `getStats()`, type of the candidates (host/srflx/relay), coturn logs, a TURN-only run |
+| **`multi-monitor-test`** | Checklist: 2+ monitors, different DPI, a monitor to the left/above, hot-plug, change of the resolution |
+| **`file-transfer-test`** | 0 bytes, >4 GB, Unicode and emoji in names, `..` and `CON` in paths, a folder with 10k files, cancelling, a lost connection, no space |
+| **`elevation-test`** | A clean Windows VM: installing Node.js/VS Code through RemoteDesk, UAC, administrator windows, the disconnect hotkey over an administrator window |
+| **`i18n-add-key`** | Add a UI string in all languages (en/ru/uk), check for missing keys with the script |
+| **`angular-feature`** | Generate a standalone component/service by the conventions of the project (structure, signals, Transloco, brand styles) |
+| **`release`** | Version bump, changelog, CI build, signing (SignPath), GitHub Release, check of the auto-update |
+| **`deploy-server`** | On the VPS `git pull` → `docker compose up -d --build` → `/health` → smoke test of signaling and TURN |
+| **`adr`** | A new ADR in `docs/adr/NNNN-title.md` + updated links and `09-open-questions.md` |
 
-Пример — `.claude/skills/protocol-change/SKILL.md`:
+Example, `.claude/skills/protocol-change/SKILL.md`:
 
 ```markdown
 ---
@@ -82,16 +82,16 @@ description: Use when adding or changing any signaling or data-channel message i
 
 ---
 
-## Встроенные skills Claude Code
+## Built-in Claude Code skills
 
-- `/code-review` — перед каждым PR.
-- `/security-review` — auth, input, files, IPC, elevation.
-- `/simplify` — после крупных фич.
-- `/run` — запустить приложение и проверить вживую.
+- `/code-review`: before every PR.
+- `/security-review`: auth, input, files, IPC, elevation.
+- `/simplify`: after large features.
+- `/run`: start the app and check it live.
 
-## Типовой цикл фичи
+## Typical cycle of a feature
 
-`architect` (план + вопросы пользователю) → профильный агент (реализация) → `qa-tester` →
-`security-reviewer` (для чувствительных частей) → `/code-review` → PR.
-Независимые части можно вести параллельно в отдельных worktree (например, `backend-engineer`
-делает signaling, а `rust-engineer` — `packages/native`).
+`architect` (plan + questions to the user) → a specialist agent (implementation) → `qa-tester` →
+`security-reviewer` (for sensitive parts) → `/code-review` → PR.
+Independent parts can be done in parallel in separate worktrees (for example, `backend-engineer`
+does the signaling and `rust-engineer` does `packages/native`).
