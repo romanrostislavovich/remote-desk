@@ -15,9 +15,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # A pull request that changes only documentation does not need the builds below.
+  # Everything else (main, releases) always gets the full check.
+  changes:
+    name: What has changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - id: diff
+        shell: bash
+        run: |
+          code=true
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            # HEAD is the merge of the pull request into its base.
+            files="$(git diff --name-only HEAD^1 HEAD)"
+            echo "$files"
+            if [ -n "$files" ] && ! grep -qvE '^docs/|^\.claude/|\.md$' <<<"$files"; then code=false; fi
+          fi
+          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+
   js:
     name: Lint, typecheck, test, build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -35,6 +60,9 @@ jobs:
 
   native:
     name: Native addon (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -112,7 +140,10 @@ jobs:
 
   server-image:
     name: Server Docker image
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - run: docker build -f apps/server/Dockerfile -t remote-desk-server:ci .
