@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.3.0
+
+- Students no longer choose a role: the Student / Teacher switch at the top of the window is gone. The teacher turns
+  on the teacher mode once in the connection settings ("I am a teacher") with a name and the teacher key, and can go
+  back there. A computer that was in the teacher mode stays in it after the update.
+- The connection settings open on their own after a wrong teacher key.
+- Works with the server and the apps of version 0.2.0: the protocol has not changed.
+
 ## 0.2.0
 
 - The RemoteDesk service on Windows, installed by the student with a button: the teacher can answer Windows
