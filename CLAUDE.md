@@ -8,7 +8,8 @@ All project docs live in `docs/` (start with `README.md`); decisions in `docs/ad
 - **Ask clarifying questions before any implementation** and wait for answers.
   Do not start coding a feature/phase until its related questions in `docs/09-open-questions.md` are closed.
 - Record decisions in `docs/` (or an ADR in `docs/adr/`) and mark the question ✅.
-- Talk to the user in **Russian**. Code, comments, commits, agent/skill files: **English**.
+- Talk to the user in **Russian**. Code, comments, commits, docs, agent/skill files: **English**
+  (only `docs/install/ru.md` and `uk.md` are translated for students).
 - UI strings only via Transloco keys, always in all three languages: `en` (default), `ru`, `uk`.
 - Any message change goes through `packages/protocol` first, then `docs/04-protocol.md`, then both sides.
 - Never weaken student safety: consent per session, no unattended access, visible session frame/banner,

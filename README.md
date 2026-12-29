@@ -11,134 +11,134 @@ mouse, keyboard and files. Every session needs a one-time password and the stude
 
 ---
 
-## Что это за проект
+## What it is
 
-RemoteDesk — открытый аналог TeamViewer и AnyDesk для **индивидуальных уроков программирования**. Преподаватель
-подключается к компьютеру студента по ID и одноразовому паролю, видит экран и помогает мышью, клавиатурой и файлами.
-Для звука и камеры используйте Zoom, Meet, Discord и подобные программы.
+RemoteDesk is an open alternative to TeamViewer and AnyDesk, made for **one-to-one programming lessons**. The teacher
+connects to the student's computer with its ID and a one-time password, sees the screen and helps with the mouse,
+keyboard and files. For sound and camera use Zoom, Meet, Discord or a similar program.
 
-Программа и установщик **одни для всех**. По умолчанию открывается режим студента, преподаватель один раз включает свой
-режим в настройках. Работает на Windows 10/11 и macOS (Apple Silicon), интерфейс на английском, русском и украинском.
+There is **one app and one installer for everybody**. It opens in the student mode; the teacher turns on the teacher mode
+once in the settings. It runs on Windows 10/11 and macOS (Apple Silicon), in English, Russian and Ukrainian.
 
-> **Статус:** вышла предварительная версия 0.3.0, идёт ручная проверка. Программа пока не подписана, поэтому Windows и
-> macOS показывают предупреждение. Общего публичного сервера нет: каждый преподаватель разворачивает свой
-> ([как это сделать](#как-развернуть-сервер)). Инструкция проверена на Ubuntu 26.04.
+> **Status:** the preview version 0.3.0 is out, manual testing is in progress. The app is not signed yet, so Windows and
+> macOS show a warning. There is no shared public server: each teacher deploys their own
+> ([how to do it](#deploying-the-server)). The steps were checked on Ubuntu 26.04.
 
-## Возможности
+## Features
 
-- **Экран**: просмотр в реальном времени, переключение между мониторами, выбор качества, статистика соединения.
-- **Управление**: мышь и клавиатура, системные сочетания в полноэкранном режиме, замена Cmd ↔ Ctrl между Mac и PC.
-- **Указка**: точка и исчезающие линии поверх экрана студента.
-- **Файлы и папки**: две панели, копирование в обе стороны, удаление только в корзину.
-- **Общий буфер обмена**: текст и картинки до 10 МБ.
-- **Установка программ на Windows**: перезапуск с правами администратора или служба RemoteDesk, с которой
-  преподаватель сам отвечает на запросы UAC. Службу ставит студент, когда она нужна.
-- **Адресная книга** у преподавателя: имена, заметки, кто сейчас в сети.
-- **Восстановление сеанса** после обрыва связи до 2 минут, вместе с передачей файлов.
+- **Screen**: live view, switching between monitors, a choice of picture quality, connection statistics.
+- **Control**: mouse and keyboard, system shortcuts in full screen, Cmd ↔ Ctrl swapped between a Mac and a PC.
+- **Pointer**: a dot and fading lines over the student's screen.
+- **Files and folders**: two panels, copying in both directions, deletion only to the recycle bin.
+- **Shared clipboard**: text, and images up to 10 MB.
+- **Installing programs on Windows**: a restart with administrator rights, or the RemoteDesk service, with which the
+  teacher answers UAC prompts. The student installs the service when it is needed.
+- **Address book** for the teacher: names, notes, who is online.
+- **Session recovery** after a loss of the connection of up to 2 minutes, together with file transfers.
 
-**Безопасность студента.** На каждый сеанс нужны новый пароль и согласие студента: «Разрешить управление» или «Только
-просмотр». Подключиться без него нельзя. Во время сеанса видны рамка и плашка, а кнопка «Отключить» и `Ctrl+Alt+Shift+Q`
-сразу его завершают. Подробнее — [безопасность](docs/06-security-and-privacy.md).
+**Safety of the student.** Every session needs a new password and the student's consent: "Allow control" or "View only".
+Nobody can connect without the student. A frame and a banner are visible during the session, and the "Disconnect" button
+or `Ctrl+Alt+Shift+Q` ends it at once. More in [security](docs/06-security-and-privacy.md).
 
-**Чего нет намеренно:** звука, чата, записи, подключения к нескольким студентам сразу, доступа без студента, Linux.
+**Left out on purpose:** sound, chat, recording, several students at once, access without the student, Linux.
 
-## Что входит в проект
+## What is inside
 
-| Часть                                    | Что делает                                                    |
-| ---------------------------------------- | ------------------------------------------------------------- |
-| [`apps/desktop`](apps/desktop)           | Программа для студента и преподавателя: Electron + Angular    |
-| [`apps/server`](apps/server)             | Сервер, который соединяет стороны: Fastify, WebSocket, SQLite |
-| [`packages/protocol`](packages/protocol) | Общий протокол сообщений (zod)                                |
-| [`packages/native`](packages/native)     | Мышь, клавиатура и мониторы: Rust, napi-rs                    |
-| [`packages/i18n`](packages/i18n)         | Тексты интерфейса: EN, RU, UK                                 |
-| [`native/service`](native/service)       | Служба Windows для запросов UAC: Rust                         |
-| [`infra`](infra)                         | Развёртывание: Docker Compose, Caddy (TLS), coturn (TURN)     |
+| Part                                     | What it does                                                |
+| ---------------------------------------- | ----------------------------------------------------------- |
+| [`apps/desktop`](apps/desktop)           | The app for the student and the teacher: Electron + Angular |
+| [`apps/server`](apps/server)             | The server that connects them: Fastify, WebSocket, SQLite   |
+| [`packages/protocol`](packages/protocol) | The shared message protocol (zod)                           |
+| [`packages/native`](packages/native)     | Mouse, keyboard and monitors: Rust, napi-rs                 |
+| [`packages/i18n`](packages/i18n)         | Interface texts: EN, RU, UK                                 |
+| [`native/service`](native/service)       | The Windows service for UAC prompts: Rust                   |
+| [`infra`](infra)                         | Deployment: Docker Compose, Caddy (TLS), coturn (TURN)      |
 
-Экран, ввод и файлы идут по WebRTC, по возможности напрямую между компьютерами. Если прямое соединение невозможно,
-зашифрованный трафик проходит через TURN на вашем сервере.
+The screen, input and files go over WebRTC, directly between the computers when possible. When it is not, the encrypted
+traffic goes through TURN on your server.
 
-## Как пользоваться
+## How to use it
 
-1. Преподаватель [разворачивает сервер](#как-развернуть-сервер).
-2. Оба скачивают программу со [страницы релизов](https://github.com/romanrostislavovich/remote-desk/releases) и
-   указывают в «Настройках подключения» имя и адрес `wss://<домен>`.
-3. Преподаватель там же нажимает «Я преподаватель» и вводит ключ сервера (`TEACHER_KEY`).
-4. Студент сообщает ID и одноразовый пароль, затем разрешает подключение.
+1. The teacher [deploys the server](#deploying-the-server).
+2. Both download the app from the [releases page](https://github.com/romanrostislavovich/remote-desk/releases) and enter
+   a name and the address `wss://<domain>` in "Connection settings".
+3. There the teacher also presses "I am a teacher" and enters the key of the server (`TEACHER_KEY`).
+4. The student tells the ID and the one-time password, then allows the connection.
 
-## Как развернуть сервер
+## Deploying the server
 
-Нужны VPS с Linux и публичным IPv4 (хватит 1–2 vCPU и 1–2 ГБ памяти), Docker с плагином compose и домен, A-запись
-которого указывает на этот сервер.
+You need a Linux VPS with a public IPv4 (1–2 vCPU and 1–2 GB of memory are enough), Docker with the compose plugin, and a
+domain with an A record that points to this server.
 
-1. Откройте порты в файрволе сервера **и** в панели хостинга: `80/tcp`, `443/tcp`, `3478/tcp`, `3478/udp`,
-   `49160-49400/udp`.
-2. Скачайте код и создайте файл настроек:
+1. Open the ports in the firewall of the server **and** in the panel of the hosting provider: `80/tcp`, `443/tcp`,
+   `3478/tcp`, `3478/udp`, `49160-49400/udp`.
+2. Get the code and create the settings file:
    ```bash
    git clone https://github.com/romanrostislavovich/remote-desk.git && cd remote-desk/infra
    cp .env.example .env && chmod 600 .env && nano .env
    ```
-3. Заполните `.env`. Ключи должны быть разными, каждый создайте командой `openssl rand -hex 32`:
+3. Fill in `.env`. The two keys must differ; make each with `openssl rand -hex 32`:
 
-   | Переменная    | Значение                                                     |
+   | Variable      | Value                                                        |
    | ------------- | ------------------------------------------------------------ |
-   | `DOMAIN`      | Домен сервера, например `remote.example.com`                 |
-   | `PUBLIC_IP`   | Публичный IPv4 сервера: `curl -4 https://ifconfig.me`        |
-   | `TEACHER_KEY` | Ключ преподавателя. Не сообщайте его студентам               |
-   | `TURN_SECRET` | Общий секрет сервера и coturn. Больше нигде вводить не нужно |
+   | `DOMAIN`      | The domain of the server, for example `remote.example.com`   |
+   | `PUBLIC_IP`   | The public IPv4 of the server: `curl -4 https://ifconfig.me` |
+   | `TEACHER_KEY` | The key of the teacher. Do not give it to students           |
+   | `TURN_SECRET` | Shared by the server and coturn. Not entered anywhere else   |
 
-4. Запустите и проверьте. Сертификат TLS Caddy получит сам. Если у сервера 1 ГБ памяти, сначала добавьте файл подкачки,
-   например на 2 ГБ, чтобы её хватило на сборку.
+4. Start and check. Caddy gets the TLS certificate on its own. If the server has 1 GB of memory, first add a swap file,
+   for example 2 GB, so that there is enough for the build.
    ```bash
    docker compose up -d --build
-   curl https://<домен>/health
+   curl https://<domain>/health
    ```
 
-**Обновление**, вне уроков, потому что оно прерывает сеанс: `git pull && docker compose up -d --build`. Версии сервера и
-программ должны быть совместимы: если программа сообщает, что её версия не подходит серверу, обновите обе стороны.
+**Update** outside of lessons, because it ends the current session: `git pull && docker compose up -d --build`. The server
+and the apps must be compatible: if an app says that its version does not fit the server, update both.
 
-Проверка TURN, резервная копия и работа за другим reverse proxy описаны в [infra/README.md](infra/README.md).
+Checking TURN, the backup and running behind another reverse proxy are described in [infra/README.md](infra/README.md).
 
-## Разработка
+## Development
 
-Нужны Node.js 22.13 или новее и pnpm. На одном компьютере (сервер слушает только localhost, ключ преподавателя —
+You need Node.js 22.13 or newer and pnpm. On one computer (the server listens on localhost only, the teacher key is
 `dev-teacher-key-local-only`):
 
 ```bash
 pnpm install
-pnpm dev                                        # сервер + первый экземпляр (студент)
-pnpm --filter @remote-desk/desktop dev:second   # второй экземпляр: Connection settings → I am a teacher
+pnpm dev                                        # server + the first instance (student)
+pnpm --filter @remote-desk/desktop dev:second   # the second instance: Connection settings → I am a teacher
 ```
 
-На двух компьютерах в одной сети запустите сервер со своим ключом и укажите в обоих приложениях адрес
-`ws://<IP сервера>:8080`. Порт 8080 должен быть открыт в файрволе.
+On two computers in one network, start the server with your own key and enter the address `ws://<server IP>:8080` in both
+apps. Port 8080 must be open in the firewall.
 
 ```powershell
-$env:HOST='0.0.0.0'; $env:TEACHER_KEY='<свой ключ, от 16 символов>'; pnpm dev
+$env:HOST='0.0.0.0'; $env:TEACHER_KEY='<your own key, 16+ characters>'; pnpm dev
 ```
 
-Проверки: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm i18n:check`, а после `pnpm build` —
+Checks: `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm i18n:check`, and after `pnpm build` also
 `pnpm --filter @remote-desk/desktop test:e2e`.
 
-Управление требует нативного модуля на Rust. Без Rust используйте готовую сборку из CI:
+Control needs the native Rust module. Without Rust use a ready build from CI:
 [docs/10-manual-testing.md](docs/10-manual-testing.md).
 
-## Документация
+## Documentation
 
-| #   | Документ                                         | О чём                                                             |
-| --- | ------------------------------------------------ | ----------------------------------------------------------------- |
-| 01  | [Видение и границы](docs/01-vision-and-scope.md) | Цели, роли, MVP, вне скоупа                                       |
-| 02  | [Архитектура](docs/02-architecture.md)           | Компоненты, потоки, мониторы, ввод, файлы, буфер, UAC, macOS      |
-| 03  | [Стек](docs/03-tech-stack.md)                    | Electron + Angular + Rust + Fastify, монорепо                     |
-| 04  | [Протокол](docs/04-protocol.md)                  | Signaling и data channel сообщения                                |
-| 05  | [Хостинг](docs/05-hosting-and-infra.md)          | VPS, coturn, трафик, распространение                              |
-| 06  | [Безопасность](docs/06-security-and-privacy.md)  | Угрозы, согласие студента, чек-лист                               |
-| 07  | [Роадмап](docs/07-roadmap.md)                    | Фазы 0–9, риски                                                   |
-| 08  | [Skills и агенты](docs/08-skills-and-agents.md)  | `.claude/agents` и `.claude/skills`                               |
-| 09  | [Открытые вопросы](docs/09-open-questions.md)    | Что решить до реализации                                          |
-| 10  | [Ручная проверка](docs/10-manual-testing.md)     | Студент в VM, чек-листы Windows и macOS                           |
-| —   | [Бренд](docs/design/brand.md)                    | Логотип, палитра, индикатор сессии                                |
-| ADR | [Решения](docs/adr/)                             | 0001 стек · 0002 права администратора Windows · 0003 подпись кода |
+| #   | Document                                          | About                                                                 |
+| --- | ------------------------------------------------- | --------------------------------------------------------------------- |
+| 01  | [Vision and scope](docs/01-vision-and-scope.md)   | Goals, roles, MVP, out of scope                                       |
+| 02  | [Architecture](docs/02-architecture.md)           | Components, flows, monitors, input, files, clipboard, UAC, macOS      |
+| 03  | [Tech stack](docs/03-tech-stack.md)               | Electron + Angular + Rust + Fastify, monorepo                         |
+| 04  | [Protocol](docs/04-protocol.md)                   | Signaling and data channel messages                                   |
+| 05  | [Hosting](docs/05-hosting-and-infra.md)           | VPS, coturn, traffic, distribution                                    |
+| 06  | [Security](docs/06-security-and-privacy.md)       | Threats, consent of the student, checklist                            |
+| 07  | [Roadmap](docs/07-roadmap.md)                     | Phases 0–9, risks                                                     |
+| 08  | [Skills and agents](docs/08-skills-and-agents.md) | `.claude/agents` and `.claude/skills`                                 |
+| 09  | [Open questions](docs/09-open-questions.md)       | What to decide before the implementation                              |
+| 10  | [Manual testing](docs/10-manual-testing.md)       | The student in a VM, checklists for Windows and macOS                 |
+| —   | [Brand](docs/design/brand.md)                     | Logo, palette, session indicator                                      |
+| ADR | [Decisions](docs/adr/)                            | 0001 stack · 0002 administrator rights on Windows · 0003 code signing |
 
-## Лицензия
+## License
 
 [MIT](LICENSE)

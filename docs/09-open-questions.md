@@ -1,294 +1,307 @@
-# 09. Открытые вопросы
+# 09. Open questions
 
-Ответы на эти вопросы нужны **до начала реализации** соответствующих фаз.
-По мере ответов переносим решение в соответствующий документ (или ADR) и отмечаем его здесь ✅.
-
----
-
-# Раунд 14 — выбор режима ✅
-
-1. ✅ **Один установщик и одна программа** для студента и преподавателя, как и раньше. Переключателя
-   «Студент / Преподаватель» вверху окна больше нет: студент роль не выбирает.
-2. ✅ **Где включается режим преподавателя**: кнопка «Я преподаватель» внизу «Настроек подключения».
-3. ✅ **Когда включается**: только после ввода имени и ключа. Правильность ключа проверяет сервер.
-4. ✅ **Возврат**: кнопка «Вернуться в режим студента» там же, ключ остаётся на компьютере.
+The answers to these questions are needed **before the implementation** of the related phases.
+When a question is answered, the decision moves to the right document (or an ADR) and is marked ✅ here.
 
 ---
 
-# Раунд 13 — перед фазой 9 ✅
+# Round 14: choice of the mode ✅
 
-1. ✅ **Докачка файлов**: при коротком обрыве сеанс восстанавливается сам (ICE restart, без нового согласия), и
-   передача продолжается с места обрыва. После закрытия сеанса недокачанное удаляется, как сейчас.
-2. ✅ **Ожидание восстановления**: 2 минуты. Пока ждём, студент видит «Восстанавливаем соединение» и может
-   отключиться кнопкой или хоткеем; ввод преподавателя до восстановления не проходит.
-3. ✅ **Статистика соединения**: значок качества у преподавателя (хорошо, средне, плохо), по клику подробно: задержка,
-   потери, битрейт, FPS, разрешение, прямое соединение или TURN.
-4. ✅ **Адаптивное качество**: по умолчанию автоматически (сначала снижается FPS, а не разрешение: текст остаётся
-   чётким); преподаватель может выбрать «чёткость» или «плавность».
-5. ✅ **Картинки в буфере обмена**: в обе стороны, при включённом общем буфере у обоих, с ограничением размера.
-6. ✅ **Указка**: лазерная точка и исчезающие обводки в прозрачном окне поверх экрана студента, клики проходят
-   сквозь него. Только при разрешённом управлении.
-7. ✅ **PR**: фаза 9 делится на несколько PR: статистика и качество; восстановление сеанса и докачка; картинки в
-   буфере; указка. Правило «одна фаза — один PR» для фазы 9 не действует.
+1. ✅ **One installer and one app** for the student and the teacher, as before. There is no "Student / Teacher" switch at the
+   top of the window any more: a student does not choose a role.
+2. ✅ **Where the teacher mode is turned on**: the "I am a teacher" button at the bottom of "Connection settings".
+3. ✅ **When it turns on**: only after a name and a key have been entered. The server checks the key.
+4. ✅ **Going back**: the "Back to student mode" button in the same place; the key stays on the computer.
 
 ---
 
-# Раунд 12 — по ходу фазы 8 ✅
+# Round 13: before phase 9 ✅
 
-1. ✅ **Порядок**: владелец решил делать службу сразу, не дожидаясь проверки 0.1.0 в виртуальной машине (2026-12-20).
-   Проверка 0.1.0 и службы пройдёт вместе, по [чек-листу](10-manual-testing.md#чек-лист-служба-remotedesk).
-2. ✅ **Защита от вредоносной программы**: риск принят. Команды службе даёт приложение студента, и программа, которая
-   работает с правами студента, может проникнуть в него и сама ответить «Да» в запросе UAC. Подтверждение в отдельном
-   окне службы (его вредоносная программа нажать не может) отклонено. Риск назван в окне установки службы и в
-   [безопасности](06-security-and-privacy.md); совет студенту — удалять службу, когда она не нужна.
-3. ✅ **Находки security-ревью службы** (2026-12-20): исправить все в PR фазы 8, включая укрепление (проверка
-   клиента по токену, права на папки в Program Files, урезанные права и job object для helper).
-4. ✅ **Хоткей в запросе UAC**: глобальный хоткей приложения на защищённом рабочем столе не работает, поэтому его
-   ловит helper службы и сообщает приложению, которое завершает сеанс. Надпись поверх запроса не нужна.
-5. ✅ **Текст согласия**: прямо сказать, что ответы на запросы UAC дают преподавателю права администратора на этом
-   компьютере.
-
-Следствия этих решений (приняты при реализации):
-
-- Служба принимает только `RemoteDesk.exe` из своей папки в Program Files и только из сеанса того, кто сидит за
-  компьютером. Сама служба ставится только из Program Files.
-- Пока служба подключена, весь ввод преподавателя идёт через неё. Окно администратора тогда не препятствие, а запрос
-  UAC приходит в обычном видео сеанса.
-- Запрос UAC — это окно на переднем плане от `consent.exe` из System32, запущенного от SYSTEM. Иначе защищённый
-  рабочий стол считается экраном студента: ни ввода (кроме отпускания удерживаемого), ни снимков.
+1. ✅ **Resuming files**: after a short loss of the connection the session recovers on its own (ICE restart, no new
+   consent), and the transfer goes on where it stopped. After the session is closed, unfinished files are deleted, as now.
+2. ✅ **Waiting for the recovery**: 2 minutes. Meanwhile the student sees "Restoring the connection" and can disconnect with
+   the button or the hotkey; the teacher's input does not get through until the recovery.
+3. ✅ **Connection statistics**: a quality mark for the teacher (good, fair, poor), details on a click: delay, losses,
+   bitrate, FPS, resolution, direct connection or TURN.
+4. ✅ **Adaptive quality**: automatic by default (first the FPS goes down, not the resolution: text stays sharp); the teacher
+   can choose "sharpness" or "smoothness".
+5. ✅ **Images in the clipboard**: in both directions, when both have the shared clipboard on, with a size limit.
+6. ✅ **Pointer**: a laser dot and fading strokes in a transparent window over the student's screen; clicks pass through it.
+   Only when control is allowed.
+7. ✅ **PRs**: phase 9 is split into several PRs: statistics and quality; session recovery and resuming; images in the
+   clipboard; pointer. The rule "one phase, one PR" does not apply to phase 9.
 
 ---
 
-# Раунд 11 — перед фазой 8 ✅
+# Round 12: during phase 8 ✅
 
-1. ✅ **Порядок**: сначала проверка 0.1.0 в виртуальной машине ([короткий сценарий](10-manual-testing.md)) и исправления,
-   затем служба. *Изменено в раунде 12: служба сразу.*
-2. ✅ **Возможности службы**: видеть запрос UAC и отвечать на него, работать в окнах администратора без перезапуска
-   приложения. Экран блокировки и Ctrl+Alt+Del в службу **не входят**.
-3. ✅ **Согласие**: вместе с «Разрешить управление», отдельной галочки нет. Запрос студенту обязан прямо говорить, что
-   преподаватель сможет отвечать на запросы Windows вместо него. Согласие по-прежнему на каждый сеанс.
-4. ✅ **Установка службы**: кнопкой в приложении, с одним подтверждением UAC; там же удаление. Обычная установка службу
-   не ставит.
+1. ✅ **Order**: the owner decided to build the service at once, without waiting for the check of 0.1.0 in a virtual machine
+   (2026-12-20). 0.1.0 and the service are checked together, with the
+   [checklist](10-manual-testing.md#checklist-remotedesk-service).
+2. ✅ **Protection from a harmful program**: the risk is accepted. The student's app gives the commands to the service, and a
+   program with the student's rights can get into the app and answer "Yes" in a UAC prompt itself. A confirmation in a
+   separate window of the service (which a harmful program cannot press) was rejected. The risk is named in the
+   installation window of the service and in [security](06-security-and-privacy.md); the advice to the student is to remove
+   the service when it is not needed.
+3. ✅ **Findings of the security review of the service** (2026-12-20): fix all of them in the PR of phase 8, including the
+   hardening (checking the client by its token, the rights to the folders in Program Files, reduced rights and a job
+   object for the helper).
+4. ✅ **Hotkey in a UAC prompt**: the global hotkey of the app does not work on the secure desktop, so the helper of the
+   service catches it and tells the app, which ends the session. No text over the prompt is needed.
+5. ✅ **Text of the consent**: say directly that answering UAC prompts gives the teacher administrator rights on this
+   computer.
 
-Открыто:
+Consequences of these decisions (settled during the implementation):
 
-- Заявку в SignPath лучше подать до службы: правила фонда запрещают функции для обхода защиты системы, и служба может
-  вызвать вопросы.
-
----
-
-# Раунд 10 — перед фазой 7 ✅
-
-1. ✅ **Проверка фазы 6 в виртуальной машине**: ещё не проводилась. Проверяем установщиком фазы 7 вместе с остальными
-   чек-листами.
-2. ✅ **Установка на Windows**: в Program Files, для всех пользователей. UAC при установке и каждом обновлении.
-3. ✅ **Обновления**: по кнопке. Без нажатия ничего не скачивается, во время сеанса не предлагаются.
-4. ✅ **Первый релиз**: 0.1.0 с пометкой pre-release, перед публикацией нужно отдельное подтверждение. Заявку в
-   SignPath подаёт владелец репозитория, [текст готов](signpath-application.md).
-
-Следствия этих решений (приняты при реализации):
-
-- Установщик не задаёт вопросов и не даёт выбрать папку: только Program Files защищён от подмены файлов.
-- Если в запросе UAC отказали, приложение продолжает работать и предлагает повторить обновление.
-- Удаление программы сохраняет настройки, ID и адресную книгу.
-- macOS: только Apple Silicon. Сборки для Intel нет, добавим, если появится такой студент.
-- Версия одна на весь репозиторий: `node scripts/version.mjs <x.y.z>`.
+- The service accepts only `RemoteDesk.exe` from its own folder in Program Files and only from the session of the person at
+  the computer. The service itself can be installed only from Program Files.
+- While the service is connected, all input of the teacher goes through it. An administrator window is then no obstacle,
+  and a UAC prompt comes in the ordinary video of the session.
+- A UAC prompt is a foreground window of `consent.exe` from System32, started by SYSTEM. Otherwise the secure desktop
+  counts as the student's screen: no input (except releasing what is held) and no pictures.
 
 ---
 
-# Раунд 9 — перед фазой 6 ✅
+# Round 11: before phase 8 ✅
 
-1. ✅ **Подключение после перезапуска с правами администратора**: с новым паролем и новым согласием, без исключений.
-2. ✅ **Срок прав**: до закрытия приложения студента. Он видит отметку об этом.
-3. ✅ **Файловый менеджер с правами администратора**: разрешён, в запросе студенту это прямо написано.
-4. ✅ **Проверка в виртуальной машине**: проводит преподаватель после готовности PR, PR ждёт результата.
+1. ✅ **Order**: first the check of 0.1.0 in a virtual machine ([short scenario](10-manual-testing.md)) and fixes, then the
+   service. *Changed in round 12: the service at once.*
+2. ✅ **What the service can do**: see a UAC prompt and answer it, work in administrator windows without restarting the app.
+   The lock screen and Ctrl+Alt+Del are **not** part of the service.
+3. ✅ **Consent**: together with "Allow control", no separate checkbox. The request to the student must say directly that the
+   teacher will be able to answer Windows prompts for them. The consent is still given for every session.
+4. ✅ **Installing the service**: with a button in the app and one UAC confirmation; it is removed in the same place. The
+   ordinary installation does not install the service.
 
-Следствия этих решений (приняты при реализации):
+Open:
 
-- Права предлагаются, только если учётная запись студента — администратор. Иначе Windows запросила бы чужой пароль,
-  и приложение запустилось бы с настройками и ID другого пользователя.
-- При перезапуске сохраняются только известные параметры: отладочный порт и прочие ключи отбрасываются.
-- Преподаватель может лишь попросить о правах. Запрос UAC подтверждает студент.
-- ID студента остаётся в форме преподавателя, ввести нужно только пароль.
-
----
-
-# Раунд 8 — перед фазой 5 ✅
-
-1. ✅ **Одноразовый пароль**: новый на каждый сеанс. Меняется после использования, после 3 ошибок и по кнопке.
-   При обрыве связи студент диктует новый.
-2. ✅ **Студенты из адресной книги**: пароль нужен всегда. Книга подставляет только ID.
-3. ✅ **Адресная книга** пополняется автоматически после первого сеанса; добавить студента вручную тоже можно.
-4. ✅ **VPS и домен**: пока нет. Готовим всё для развёртывания и проверяем TURN локально и в CI.
-
-Следствия этих решений (приняты при реализации):
-
-- Пароль: 6 символов без похожих (0/O, 1/I/L). Живёт только в памяти приложения студента.
-- Запрос согласия студент видит **только после верного пароля**. На ввод пароля даётся 2 минуты.
-- Попытки считаются на пароль, а не на подключение: переподключение новых попыток не даёт.
-- Если сеанс не дошёл до верного пароля, пароль остаётся прежним.
-- Импорт адресной книги только добавляет новых студентов, имеющиеся записи не меняет.
+- It is better to apply to SignPath before the service: the rules of the foundation forbid features that get around the
+  protection of the system, and the service may raise questions.
 
 ---
 
-# Раунд 7 — перед фазой 4 ✅
+# Round 10: before phase 7 ✅
 
-1. ✅ **Буфер обмена**: текст в обе стороны, только пока преподаватель управляет. Выключить может любая сторона.
-   В режиме просмотра ничего не передаётся.
-2. ✅ **Файлы**: как обычный Total Commander — две панели, преподаватель сам выбирает папку на любом из компьютеров.
-   Доступен весь диск студента.
-3. ✅ **Согласие**: отдельного нет, файлы входят в «Разрешить управление», и запрос прямо об этом говорит.
-   Подтверждения каждой передачи нет.
-4. ✅ **Действия**: просмотр, копирование в обе стороны, новая папка, переименование, замена после подтверждения
-   преподавателя, удаление **только в корзину**.
+1. ✅ **Check of phase 6 in a virtual machine**: not done yet. We check with the installer of phase 7, together with the
+   other checklists.
+2. ✅ **Installation on Windows**: into Program Files, for all users. UAC at the installation and at every update.
+3. ✅ **Updates**: with a button. Nothing is downloaded without a click, and updates are not offered during a session.
+4. ✅ **First release**: 0.1.0 marked as a pre-release; publishing needs a separate confirmation. The owner of the repository
+   applies to SignPath, [the text is ready](signpath-application.md).
 
-Следствия этих решений (приняты при реализации):
+Consequences of these decisions (settled during the implementation):
 
-- Передачи начинает только преподаватель. Студент файлы преподавателя не видит.
-- Переход в просмотр и конец сессии сразу прерывают передачи, недописанные файлы удаляются.
-- Студент видит журнал действий в файловом менеджере, в том числе после сессии. То, что преподаватель делает с
-  файлами мышью и клавиатурой, туда не попадает.
-- Ссылки (symlink, junction) не копируются, сетевые пути `\\сервер\…` на Windows недоступны.
-- Текст, скопированный до включения синхронизации, и текст, помеченный менеджером паролей, не отправляются.
+- The installer asks no questions and does not let the user choose a folder: only Program Files is protected from
+  replaced files.
+- If the UAC prompt is refused, the app keeps working and offers to try the update again.
+- Removing the app keeps the settings, the ID and the address book.
+- macOS: Apple Silicon only. There is no Intel build; we will add one if such a student appears.
+- One version for the whole repository: `node scripts/version.mjs <x.y.z>`.
 
 ---
 
-# Раунд 6 — перед фазой 3 ✅
+# Round 9: before phase 6 ✅
 
-1. ✅ **Какие мониторы видит преподаватель**: студент отмечает их в окне запроса, по умолчанию отмечен основной.
-   Если монитор один, выбора нет.
-2. ✅ **Миниатюры**: снимаются, когда преподаватель открывает список, а не постоянно.
-3. ✅ **Рамка**: остаётся на всех мониторах, на просматриваемом яркая, на остальных приглушённая.
+1. ✅ **Connecting after a restart with administrator rights**: with a new password and a new consent, no exceptions.
+2. ✅ **How long the rights last**: until the student's app is closed. The student sees a mark about it.
+3. ✅ **File manager with administrator rights**: allowed, and the request to the student says so directly.
+4. ✅ **Check in a virtual machine**: the teacher does it when the PR is ready, and the PR waits for the result.
 
-Следствия этих решений (приняты при реализации):
+Consequences of these decisions (settled during the implementation):
 
-- Монитор, подключённый во время сессии, преподавателю **не виден**: студент его не разрешал.
-- Если просматриваемый монитор отключили, показываем основной, если он разрешён, иначе первый разрешённый.
-  Если разрешённых не осталось, сессия завершается.
-
----
-
-# Раунд 5 — перед фазой 2 ✅
-
-1. ✅ **Согласие на управление**: студент выбирает в окне запроса: «Разрешить управление», «Только просмотр» или «Отклонить».
-2. ✅ **Режим при старте**: если управление разрешено, сеанс сразу начинается с управления. Преподаватель может переключиться на просмотр.
-3. ✅ **macOS**: ввод и онбординг разрешений делаем в фазе 2 вместе с Windows.
-4. ✅ **Проверка ввода**: вживую — в виртуальной машине с Windows, сборку приложения даёт CI.
+- The rights are offered only if the student's account is an administrator. Otherwise Windows would ask for somebody
+  else's password, and the app would start with the settings and the ID of another user.
+- A restart keeps only known parameters: the debugging port and other switches are dropped.
+- The teacher can only ask for the rights. The student confirms the UAC prompt.
+- The student's ID stays in the teacher's form; only the password has to be entered.
 
 ---
 
-# Раунд 4 — перед фазой 1 ✅
+# Round 8: before phase 5 ✅
 
-1. ✅ **Device ID**: реестр устройств запланирован на фазу 5, но `hello` и `session.request` требуют ID уже сейчас.
-   **Решение:** постоянный ID, device secret и SQLite делаем сразу, в фазе 1.
-2. ✅ **Teacher key**: проверяется на сервере уже в фазе 1. Без `TEACHER_KEY` (от 16 символов) сервер не запускается.
-3. ✅ **Безопасность студента**: рамка, плашка и хоткей отключения стоят в фазе 5, но `CLAUDE.md` требует их в любой сессии.
-   **Решение:** всё сразу, в фазе 1.
+1. ✅ **One-time password**: a new one for every session. It changes after it was used, after 3 mistakes and with a button.
+   After a lost connection the student tells a new one.
+2. ✅ **Students from the address book**: the password is always needed. The book only fills in the ID.
+3. ✅ **The address book** is filled automatically after the first session; a student can also be added by hand.
+4. ✅ **VPS and domain**: not yet. We prepare everything for the deployment and check TURN locally and in CI.
 
----
+Consequences of these decisions (settled during the implementation):
 
-# Раунд 3 — после фазы 0 ✅
-
-1. ✅ **Smart App Control**: остаётся включённым. Нативную часть (Rust) собираем и проверяем **в CI**
-   (`windows-latest`, `macos-latest`). Локально приложение работает без нативного модуля.
-2. ✅ **Без аккаунтов**: доступ к серверу по teacher key, адресная книга хранится локально у преподавателя ([ADR-0001](adr/0001-stack.md)).
-
----
-
-# Раунд 2 — перед фазой 0
-
-1. ✅ **Права администратора**: поэтапно. Этап 1 в MVP, служба SYSTEM — после MVP ([ADR-0002](adr/0002-windows-elevation.md)).
-2. ✅ **Подпись**: без подписи на время разработки → SignPath Foundation. macOS — ad-hoc ([ADR-0003](adr/0003-code-signing.md)).
-3. ✅ **Без аккаунтов**: teacher key + локальная адресная книга (подтверждено в раунде 3).
-4. ✅ **UI-кит**: Angular Material.
-5. ✅ **Язык по умолчанию**: EN (+ RU, UK).
-6. ✅ **Буфер обмена**: автоматическая синхронизация с переключателем в тулбаре.
-7. ✅ **Тулчейн**: ставим pnpm (corepack) и Rust (rustup) на машину разработчика.
+- The password: 6 characters without similar ones (0/O, 1/I/L). It lives only in the memory of the student's app.
+- The student sees the consent request **only after the right password**. There are 2 minutes to enter it.
+- Attempts are counted per password, not per connection: reconnecting gives no new attempts.
+- If a session did not get to the right password, the password stays the same.
+- An import into the address book only adds new students and does not change existing entries.
 
 ---
 
-# Раунд 1 — ✅ отвечено
+# Round 7: before phase 4 ✅
 
-Решения перенесены в [01](01-vision-and-scope.md), [02](02-architecture.md), [03](03-tech-stack.md),
-[05](05-hosting-and-infra.md), [07](07-roadmap.md), [08](08-skills-and-agents.md) и [adr/](adr/).
+1. ✅ **Clipboard**: text in both directions, only while the teacher controls. Either side can turn it off.
+   Nothing is sent in the view-only mode.
+2. ✅ **Files**: like an ordinary Total Commander, with two panels; the teacher chooses a folder on either computer.
+   The student's whole disk is available.
+3. ✅ **Consent**: no separate one; files are part of "Allow control", and the request says so directly.
+   Single transfers are not confirmed.
+4. ✅ **Actions**: browsing, copying in both directions, a new folder, renaming, replacing after the teacher confirms it,
+   deletion **only to the recycle bin**.
 
-## Общие / продукт
+Consequences of these decisions (settled during the implementation):
 
-1. **Сколько студентов** одновременно у вас в работе (5? 30? 100+)? Нужен ли режим «класс» (сетка превью)?
-2. Подключаетесь **к одному студенту за раз** или нужно держать несколько сессий?
-3. Это **только для вас** или в будущем для других преподавателей (мультиаккаунт, регистрация)?
-4. Рассматривали ли вариант **self-hosted RustDesk** вместо разработки? Что важнее: результат быстро или свой продукт/опыт разработки?
-5. Название и брендинг приложения?
+- Only the teacher starts transfers. The student does not see the teacher's files.
+- Switching to viewing and the end of the session stop transfers at once, and unfinished files are deleted.
+- The student sees a log of what was done in the file manager, also after the session. What the teacher does with files
+  using the mouse and keyboard is not in it.
+- Links (symlink, junction) are not copied, network paths `\\server\…` are not available on Windows.
+- Text copied before the sync was turned on and text marked by a password manager are not sent.
 
-Ответы: 
-1. от 5 до 100 может быть. Режим класс не нужен, но нужен механизм запоминания студентов чтобы можно было подключаться к ним по имени или по ID.
-2. Один студент за раз. Несколько сессий не нужно. 
-3. Пока только для меня. 
-4. Давай свой. Опыт RustDesk можно перенять, но не делать его как основу. 
-5. RemoteDesk - брендинг пускай сделает агент по дизайну. 
+---
 
-## Платформы
+# Round 6: before phase 3 ✅
 
-6. На каких **ОС студенты**: Windows / macOS / Linux — примерное соотношение?
-7. Нужен ли **Linux** в MVP? Если да — X11 достаточно или нужен Wayland (Ubuntu по умолчанию Wayland)?
-8. На какой ОС **вы** (преподаватель)? Нужен ли маппинг Cmd ↔ Ctrl?
-9. Teacher-клиент: **десктоп-приложение** (полный перехват хоткеев) или **браузер** (без установки)?
+1. ✅ **Which monitors the teacher sees**: the student marks them in the request window; the main one is marked by default.
+   With one monitor there is no choice.
+2. ✅ **Thumbnails**: taken when the teacher opens the list, not all the time.
+3. ✅ **Frame**: stays on all monitors, bright on the one being viewed, dimmed on the others.
 
-Ответы: 
+Consequences of these decisions (settled during the implementation):
+
+- A monitor plugged in during a session is **not visible** to the teacher: the student did not allow it.
+- If the monitor being viewed is unplugged, we show the main one if it is allowed, otherwise the first allowed one.
+  If no allowed monitors are left, the session ends.
+
+---
+
+# Round 5: before phase 2 ✅
+
+1. ✅ **Consent to control**: the student chooses in the request window: "Allow control", "View only" or "Decline".
+2. ✅ **Mode at the start**: if control is allowed, the session starts with control. The teacher can switch to viewing.
+3. ✅ **macOS**: input and the onboarding for the permissions are done in phase 2 together with Windows.
+4. ✅ **Checking the input**: live, in a virtual machine with Windows; CI provides the build of the app.
+
+---
+
+# Round 4: before phase 1 ✅
+
+1. ✅ **Device ID**: the device registry is planned for phase 5, but `hello` and `session.request` need an ID already now.
+   **Decision:** a permanent ID, a device secret and SQLite are done at once, in phase 1.
+2. ✅ **Teacher key**: checked on the server already in phase 1. Without `TEACHER_KEY` (16+ characters) the server does not start.
+3. ✅ **Safety of the student**: the frame, the banner and the disconnect hotkey are in phase 5, but `CLAUDE.md` requires them
+   in every session. **Decision:** all of it at once, in phase 1.
+
+---
+
+# Round 3: after phase 0 ✅
+
+1. ✅ **Smart App Control**: stays on. The native part (Rust) is built and checked **in CI**
+   (`windows-latest`, `macos-latest`). Locally the app works without the native module.
+2. ✅ **No accounts**: access to the server with a teacher key, the address book is kept locally by the teacher ([ADR-0001](adr/0001-stack.md)).
+
+---
+
+# Round 2: before phase 0
+
+1. ✅ **Administrator rights**: in stages. Stage 1 in the MVP, the SYSTEM service after the MVP ([ADR-0002](adr/0002-windows-elevation.md)).
+2. ✅ **Signing**: no signature during development → SignPath Foundation. macOS is ad-hoc ([ADR-0003](adr/0003-code-signing.md)).
+3. ✅ **No accounts**: a teacher key + a local address book (confirmed in round 3).
+4. ✅ **UI kit**: Angular Material.
+5. ✅ **Default language**: EN (+ RU, UK).
+6. ✅ **Clipboard**: automatic sync with a switch in the toolbar.
+7. ✅ **Toolchain**: pnpm (corepack) and Rust (rustup) are installed on the developer's machine.
+
+---
+
+# Round 1: ✅ answered
+
+The decisions have been moved to [01](01-vision-and-scope.md), [02](02-architecture.md), [03](03-tech-stack.md),
+[05](05-hosting-and-infra.md), [07](07-roadmap.md), [08](08-skills-and-agents.md) and [adr/](adr/).
+
+## General / product
+
+1. **How many students** do you work with (5? 30? 100+)? Is a "class" mode (a grid of previews) needed?
+2. Do you connect **to one student at a time**, or are several sessions needed?
+3. Is it **only for you**, or for other teachers in the future (several accounts, registration)?
+4. Have you considered a **self-hosted RustDesk** instead of development? What matters more: a quick result or your own product/experience?
+5. Name and branding of the app?
+
+Answers:
+
+1. From 5 to 100. A class mode is not needed, but students have to be remembered, so that they can be connected to by name or ID.
+2. One student at a time. Several sessions are not needed.
+3. Only for me for now.
+4. Our own. The experience of RustDesk can be used, but not as a base.
+5. RemoteDesk; let the design agent do the branding.
+
+## Platforms
+
+6. Which **OSes do the students** have: Windows / macOS / Linux, in what proportion?
+7. Is **Linux** needed in the MVP? If so, is X11 enough or is Wayland needed (Ubuntu uses Wayland by default)?
+8. Which OS do **you** (the teacher) use? Is Cmd ↔ Ctrl mapping needed?
+9. Teacher client: a **desktop app** (captures all shortcuts) or a **browser** (nothing to install)?
+
+Answers:
+
 6. Windows 100%, macOS 10%, Linux 0%.
-7. Нет.
-8. macOS & Windows. Да нужен. Но первую очередь я ипользую Windows.
-9. Десктоп-приложение.
+7. No.
+8. macOS & Windows. Yes, it is needed. But I mostly use Windows.
+9. A desktop app.
 
-## Подключение и доступ
+## Connecting and access
 
-10. Как подключаться: **ID + одноразовый пароль** (как AnyDesk), **инвайт-ссылка/код** от преподавателя, или **постоянный список студентов** — или всё вместе?
-11. Нужен ли **unattended access** (подключение без подтверждения, когда студент отошёл)? Для обучения обычно не нужен.
-12. Нужна ли регистрация студентов (аккаунты) или достаточно устройства + имени?
-13. Нужно ли управлять окнами **с правами администратора** на Windows (установщики, UAC)? Это сильно усложняет (служба SYSTEM).
+10. How to connect: **ID + one-time password** (like AnyDesk), an **invite link/code** from the teacher, a **permanent list of students**, or all of them?
+11. Is **unattended access** needed (connecting without a confirmation when the student is away)? For teaching it usually is not.
+12. Do students need to register (accounts), or are a device + a name enough?
+13. Do windows **with administrator rights** have to be controlled on Windows (installers, UAC)? It makes things much harder (a SYSTEM service).
 
-Ответы:
-10. ID + одноразовый пароль. Остальное не нужно, нужно чтобы можно было запоминать ID к которым я подключался. 
-11. Подключение только с разрешения и у студента всегда есть возможность "оборвать" подключение
-12. Достаточно устройство + имя
-13. Желательно чтобы такая возможность была. Т.к. первым делом мы будем устанавливать различные программы. Те же IDE, NodeJS и т.д.
+Answers:
 
-## Функции
+10. ID + one-time password. The rest is not needed, but the IDs I have connected to have to be remembered.
+11. Connecting only with a permission, and the student can always cut the connection.
+12. A device + a name are enough.
+13. Preferably yes, because the first thing we do is install programs: an IDE, Node.js and so on.
 
-14. Передача файлов: максимальный размер? Нужны ли **папки** целиком? Куда сохранять у студента?
-15. **Буфер обмена** — в MVP или позже?
-16. «Указка» / рисование поверх экрана — нужно?
-17. Нужен ли **режим «все мониторы сразу»** или достаточно переключения?
-18. Нужен ли чат внутри сессии (раз звук — в другой платформе)?
-19. Запись сессий — нужна?
+## Features
 
-14. Максимальный размера нет. Папки нужны да
-15. Сразу
-16. Пока нет
-17. Достаточно будет переключения 
-18. Нет
-19. Нет
+14. File transfer: maximum size? Are whole **folders** needed? Where to save them on the student's side?
+15. **Clipboard**: in the MVP or later?
+16. A pointer / drawing over the screen: needed?
+17. Is an **"all monitors at once"** mode needed, or is switching enough?
+18. Is a chat inside the session needed (since the sound is on another platform)?
+19. Session recording: needed?
 
-## Стек и инфраструктура
+Answers:
 
-20. Согласны со стеком **Electron + TypeScript + React + Fastify + Postgres + coturn**? Есть ли предпочтения (NestJS, Rust/Tauri, Go для сервера)?
-21. Есть ли уже **VPS / домен**? Предпочтительный провайдер и регион (где живут студенты)?
-22. Готовы ли платить за **Apple Developer ($99/год)** и **сертификат подписи Windows**? Без них — предупреждения при установке.
-23. Managed TURN (платим за трафик) или свой coturn?
-24. Репозиторий публичный (open source) или приватный? Лицензия?
+14. There is no maximum size. Folders are needed, yes.
+15. At once.
+16. Not for now.
+17. Switching is enough.
+18. No.
+19. No.
 
-20. Вместо реакта давай Ангуляр. 
-21. Студенты раскиданы по всему миру. Поэтому это не столь важно.  Домена и VPS я куплю чуть позже или настрою на уже существующем. 
-22. За Apple - нет. Майкрософт подпись давай сделаем с сертификатом. Только за майкрософт я тоже не хочу платить. 
-23. Свой
-24. Публичный. Лицензия MIT
+## Stack and infrastructure
 
-## Процесс
+20. Do you agree with the stack **Electron + TypeScript + React + Fastify + Postgres + coturn**? Any preferences (NestJS, Rust/Tauri, Go for the server)?
+21. Is there already a **VPS / domain**? A preferred provider and region (where do the students live)?
+22. Are you ready to pay for **Apple Developer ($99 a year)** and a **Windows signing certificate**? Without them there are warnings at the installation.
+23. Managed TURN (we pay for traffic) or our own coturn?
+24. A public (open source) or a private repository? License?
 
-25. Сколько времени в неделю готовы уделять? Есть ли дедлайн (например, начало курса)?
-26. Какие **skills/agents** из [08-skills-and-agents.md](08-skills-and-agents.md) заводим сразу, какие — позже?
-27. Язык кода/комментариев/коммитов: английский? Язык UI: русский / английский / оба?
+Answers:
 
-25. Это пока не нужно. 
-26. Давай все сразу
-27. язык кода - анг. Язык UI. RU, EN - по дефолту, UA 
+20. Angular instead of React.
+21. The students are all over the world, so it is not that important. I will buy a domain and a VPS a bit later or set it up on an existing one.
+22. For Apple, no. For Microsoft let us do the signature with a certificate, but I do not want to pay for it either.
+23. Our own.
+24. Public. The MIT license.
+
+## Process
+
+25. How much time a week can you spend? Is there a deadline (for example, the start of a course)?
+26. Which **skills/agents** from [08-skills-and-agents.md](08-skills-and-agents.md) do we create at once, and which later?
+27. Language of the code/comments/commits: English? UI language: Russian / English / both?
+
+Answers:
+
+25. Not needed for now.
+26. All at once.
+27. The code is in English. UI languages: RU, EN (default), UA.

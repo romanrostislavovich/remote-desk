@@ -1,62 +1,63 @@
-# 05. Хостинг и инфраструктура
+# 05. Hosting and infrastructure
 
-## Нужен ли хостинг? Да, минимальный.
+## Is hosting needed? Yes, a minimal one.
 
-1. **Signaling**: студент и преподаватель находятся за разными NAT и не знают адресов друг друга.
-2. **TURN**: примерно в 10–20% случаев прямое P2P невозможно. Студенты по всему миру, поэтому relay понадобится регулярно.
-3. **Реестр устройств**: чтобы Device ID был постоянным и его нельзя было занять.
+1. **Signaling**: the student and the teacher are behind different NATs and do not know each other's addresses.
+2. **TURN**: in about 10–20% of cases direct P2P is impossible. The students are all over the world, so the relay will be needed regularly.
+3. **Device registry**: so that a Device ID is permanent and cannot be taken by somebody else.
 
-Без сервера приложение работает только в одной локальной сети.
+Without a server the app works only inside one local network.
 
-## Конфигурация
+## Configuration
 
-Сервер развёрнут 2026-12-29 на отдельном VPS (1 vCPU, 1 ГБ памяти, 2 ГБ подкачки). Требования:
-- 1–2 vCPU, 1–2 GB RAM (сервер лёгкий: SQLite, без Postgres).
-- **Публичный IPv4**, щедрый лимит трафика (TURN), канал ≥ 100 Мбит/с.
-- Регион: студенты по всему миру, поэтому лучше центр Европы (хорошая связность).
-  Позже можно добавить второй coturn в другом регионе.
-- Домен + TLS (Caddy, Let's Encrypt). **WSS обязателен.**
-- Порты: 80/tcp и 443/tcp (сертификат, HTTPS/WSS), 3478/udp+tcp (STUN/TURN), 49160–49400/udp (relay).
-  TURN over TLS (5349/tcp) пока не настроен: он нужен только в сетях, где разрешён лишь TLS, и требует передавать
-  сертификат Caddy в coturn. Добавим, если такой студент появится.
+The server was deployed on 2026-12-29 on its own VPS (1 vCPU, 1 GB of memory, 2 GB of swap). Requirements:
+- 1–2 vCPU, 1–2 GB RAM (the server is light: SQLite, no Postgres).
+- **A public IPv4**, a generous traffic limit (TURN), a link of ≥ 100 Mbit/s.
+- Region: the students are all over the world, so the centre of Europe is best (good connectivity).
+  A second coturn in another region can be added later.
+- Domain + TLS (Caddy, Let's Encrypt). **WSS is required.**
+- Ports: 80/tcp and 443/tcp (certificate, HTTPS/WSS), 3478/udp+tcp (STUN/TURN), 49160–49400/udp (relay).
+  TURN over TLS (5349/tcp) is not set up yet: it is needed only in networks that allow nothing but TLS, and it requires
+  passing Caddy's certificate to coturn. We will add it if such a student appears.
 - Docker compose: `server` (Fastify + SQLite volume), `coturn` (network_mode: host), `caddy`.
 
-**Готово к развёртыванию:** `infra/docker-compose.yml`, пошаговая инструкция — [infra/README.md](../infra/README.md).
+**Ready to deploy:** `infra/docker-compose.yml`, step-by-step instructions in [infra/README.md](../infra/README.md).
 
-Если VPS уже используется под другие задачи: Caddy нужно встроить в существующий reverse proxy,
-а coturn нужны свободные UDP-порты. Проверим при развёртывании.
+If the VPS is already used for something else, Caddy has to be built into the existing reverse proxy, and coturn needs
+free UDP ports. This is checked during the deployment.
 
-## Трафик TURN
+## TURN traffic
 
-- Поток экрана: ~1–4 Мбит/с.
-- 1 час relay ≈ 0.5–2 ГБ трафика сервера.
-- 100 часов уроков в месяц при 20% relay ≈ 10–40 ГБ/мес.
-- Передача больших файлов через relay тоже идёт через VPS. Это стоит учитывать при выборе тарифа.
+- The screen stream: ~1–4 Mbit/s.
+- 1 hour of relay ≈ 0.5–2 GB of server traffic.
+- 100 hours of lessons a month with 20% relay ≈ 10–40 GB a month.
+- Large files sent through the relay go through the VPS too. Keep it in mind when choosing a plan.
 
-## Конфигурация для разработки (без VPS)
+## Configuration for development (without a VPS)
 
-- `docker-compose.dev.yml`: server + coturn локально.
-- Два экземпляра приложения на одной машине (`--user-data-dir`), либо две машины в одной сети.
-- Для тестов через интернет до появления VPS: временный туннель (например, cloudflared) для signaling.
-  TURN через туннель не работает, через интернет проверим его только после появления VPS.
-- Без VPS TURN проверяется так: e2e проводит сеанс через тестовый TURN-сервер (`apps/desktop/e2e/turn-server.mjs`),
-  а CI запускает настоящий coturn с рабочей конфигурацией и учётными данными нашего сервера (`infra/check-turn.sh`).
-- Флаг приложения `--force-relay` запрещает прямое соединение: сеанс идёт через TURN или не идёт вовсе.
+- `docker-compose.dev.yml`: server + coturn locally.
+- Two instances of the app on one machine (`--user-data-dir`), or two machines in one network.
+- For tests over the internet without a VPS: a temporary tunnel (for example, cloudflared) for signaling.
+  TURN does not work through a tunnel; checking it over the internet needs a VPS.
+- Without a VPS, TURN is checked like this: the e2e runs a session through a test TURN server
+  (`apps/desktop/e2e/turn-server.mjs`), and CI starts a real coturn with the production configuration and credentials
+  issued by our server (`infra/check-turn.sh`).
+- The app flag `--force-relay` forbids a direct connection: the session goes through TURN or not at all.
 
-## Распространение приложения
+## Distribution of the app
 
-См. [ADR-0003](adr/0003-code-signing.md).
+See [ADR-0003](adr/0003-code-signing.md).
 
-| ОС | Формат | Подпись | Обновления |
+| OS | Format | Signature | Updates |
 |----|--------|---------|------------|
-| Windows | NSIS installer (`RemoteDesk-Setup-x.y.z.exe`), в Program Files | Пока нет; план — SignPath Foundation (бесплатно для OSS) | По кнопке в приложении: electron-updater, GitHub Releases |
-| macOS | dmg (arm64) | ad-hoc (без Apple Developer) | Вручную: скачать новую версию. В приложении есть уведомление «доступна новая версия» |
+| Windows | NSIS installer (`RemoteDesk-Setup-x.y.z.exe`), into Program Files | None yet; the plan is SignPath Foundation (free for OSS) | With a button in the app: electron-updater, GitHub Releases |
+| macOS | dmg (arm64) | ad-hoc (no Apple Developer) | By hand: download the new version. The app shows a "new version available" notice |
 
-Релизы публикуются в **GitHub Releases** публичного репозитория. Тег `vX.Y.Z` запускает `release.yml`: те же проверки,
-что и в CI, затем черновик релиза. Публикует его человек.
+Releases are published in the **GitHub Releases** of the public repository. A tag `vX.Y.Z` starts `release.yml`: the same
+checks as in CI, then a draft release. A person publishes it.
 
-## Мониторинг (минимум)
+## Monitoring (minimum)
 
-- `/health` + внешний uptime-монитор (бесплатный).
-- Логи контейнеров с ротацией.
-- Бэкап SQLite (файл маленький; cron + копия во внешнее хранилище).
+- `/health` + an external uptime monitor (free).
+- Container logs with rotation.
+- Backup of SQLite (the file is small; cron + a copy in external storage).

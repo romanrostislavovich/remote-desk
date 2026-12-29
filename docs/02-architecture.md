@@ -1,190 +1,192 @@
-# 02. Архитектура
+# 02. Architecture
 
-> Решения, на которых основана архитектура: [adr/](adr/).
+> The decisions behind the architecture: [adr/](adr/).
 
-## Общая схема
+## Overview
 
 ```
 ┌───────────────────────────┐                          ┌───────────────────────────────┐
 │ RemoteDesk — Teacher mode │                          │ RemoteDesk — Student mode     │
 │ (Electron + Angular)      │◄═══ WebRTC (P2P/TURN) ══►│ (Electron + Angular)          │
-│ - видео экрана            │  video: выбранный экран  │ - захват экранов              │
-│ - перехват мыши/клавиатуры│  data: input, clipboard, │ - инъекция ввода (Rust addon) │
-│ - файлы и папки           │        files, control    │ - файлы/папки, буфер обмена   │
-│ - адресная книга (локально)│                         │ - согласие, индикатор, «Стоп» │
+│ - video of the screen     │  video: chosen screen    │ - screen capture              │
+│ - mouse/keyboard capture  │  data: input, clipboard, │ - input injection (Rust addon)│
+│ - files and folders       │        files, control    │ - files/folders, clipboard    │
+│ - address book (local)    │                          │ - consent, indicator, "Stop"  │
 └────────────┬──────────────┘                          └──────────────┬────────────────┘
-             │ WSS                                                    │ WSS     │ named pipe (этап 2)
+             │ WSS                                                    │ WSS     │ named pipe (stage 2)
              │              ┌──────────────────────────┐              │  ┌──────▼──────────────────┐
              └─────────────►│ Server (Fastify + ws)    │◄─────────────┘  │ RemoteDesk Service      │
                             │ - signaling              │                 │ (Rust, LocalSystem)     │
-                            │ - реестр устройств       │                 │ - UAC / Secure Desktop  │
+                            │ - device registry        │                 │ - UAC / Secure Desktop  │
                             │   (SQLite)               │                 │ - Ctrl+Alt+Del          │
-                            │ - выдача TURN-кредов     │                 └─────────────────────────┘
+                            │ - issues TURN creds      │                 └─────────────────────────┘
                             └──────────────────────────┘
                             ┌──────────────────────────┐
-         если нет P2P ─────►│ coturn (свой)            │
+         if no P2P ────────►│ coturn (our own)         │
                             └──────────────────────────┘
 ```
 
-**Ключевая идея:** в нормальном режиме сервер **не передаёт видео**. Он только «знакомит»
-участников (signaling), дальше они общаются напрямую по WebRTC. Если прямое соединение
-невозможно (симметричный NAT, корпоративная сеть), трафик идёт через свой TURN (coturn).
+**Key idea:** normally the server **does not carry the video**. It only introduces the two sides to each other
+(signaling); after that they talk directly over WebRTC. If a direct connection is impossible (symmetric NAT, corporate
+network), the traffic goes through our own TURN (coturn).
 
-## Компоненты
+## Components
 
-### 1. Приложение RemoteDesk (одно, два режима)
+### 1. The RemoteDesk app (one app, two modes)
 
-Одно Electron-приложение. Режим выбирается в настройках: **Student** (по умолчанию) или
-**Teacher** (включается в настройках подключения вводом имени и teacher key, см. ниже). Целевые ОС: **Windows 10/11** (основная),
-**macOS** (вторичная). Linux — вне скоупа.
+One Electron app. The mode is chosen in the settings: **Student** (default) or **Teacher** (turned on in the connection
+settings with a name and the teacher key, see below). Target OSes: **Windows 10/11** (main), **macOS** (secondary).
+Linux is out of scope.
 
 #### Student mode (host)
 
-- При первом запуске генерирует и сохраняет **Device ID** (9 цифр, как `123 456 789`) и
-  **device secret**, регистрирует устройство на сервере.
-- Показывает ID и **одноразовый пароль** (OTP: 6 символов, меняется после каждой сессии, после 3 ошибок и по кнопке).
-- **Проверяет OTP сам** — сервер пароль не знает и не хранит.
-- Окно согласия: «Преподаватель хочет подключиться. Разрешить / Отклонить». Без согласия подключения нет (unattended-доступа нет).
-- **Захват экранов**: список мониторов (id, bounds, scaleFactor, primary), захват выбранного.
-- **Инъекция ввода**: нативный Rust-модуль (napi-rs).
-- **Файлы и папки**: выполняет запросы файлового менеджера преподавателя, пока разрешено управление; ведёт журнал.
-- **Буфер обмена**: синхронизация текста в обе стороны (MVP).
-- Пока идёт сессия: **рамка вокруг всех экранов + плашка** «Вами управляет: <имя>» с кнопкой «Отключить» и глобальный хоткей отключения.
-- Tray-иконка, автозапуск (опционально), автообновление (Windows).
+- On the first start it generates and stores a **Device ID** (9 digits, like `123 456 789`) and a **device secret**, and
+  registers the device on the server.
+- Shows the ID and a **one-time password** (OTP: 6 characters, changes after every session, after 3 mistakes and with a button).
+- **Checks the OTP itself**: the server neither knows nor stores the password.
+- Consent window: "The teacher wants to connect. Allow / Decline". There is no connection without consent (no unattended access).
+- **Screen capture**: a list of monitors (id, bounds, scaleFactor, primary), capture of the chosen one.
+- **Input injection**: a native Rust module (napi-rs).
+- **Files and folders**: carries out the requests of the teacher's file manager while control is allowed; keeps a log.
+- **Clipboard**: text is synchronized in both directions (MVP).
+- During a session: **a frame around all screens + a banner** "You are controlled by: <name>" with a "Disconnect" button,
+  and a global disconnect hotkey.
+- Tray icon, autostart (optional), auto-update (Windows).
 
 #### Teacher mode (viewer/controller)
 
-- **Адресная книга (локально)**: ID, имя, заметка, дата последнего подключения.
-  Подключение по имени или ID. Хранится в userData (`address-book.json`), с экспортом/импортом. Студент добавляется после первой сессии.
-  Сервер не хранит список студентов.
-- Ввод ID + OTP → подключение.
-- Видео: вписать в окно / 1:1, полный экран, переключатель мониторов (с миниатюрами).
-- Перехват мыши/клавиатуры над видео, включая системные сочетания (Alt+Tab, Win)
-  в полноэкранном режиме. Маппинг **Cmd ↔ Ctrl**, когда ОС преподавателя и студента различаются.
-- Файловый менеджер из двух панелей (свой компьютер и студент): drag&drop файлов и **папок**, очередь, прогресс, скорость, отмена.
-- Тулбар: «только просмотр», Ctrl+Alt+Del (этап 2), синхронизация буфера вкл/выкл, качество, статистика, отключение.
+- **Address book (local)**: ID, name, note, date of the last connection.
+  Connects by name or ID. Stored in userData (`address-book.json`), with export/import. A student is added after the first session.
+  The server does not store the list of students.
+- Enter ID + OTP → connect.
+- Video: fit to window / 1:1, full screen, monitor switcher (with thumbnails).
+- Captures the mouse/keyboard over the video, including system shortcuts (Alt+Tab, Win) in full screen.
+  **Cmd ↔ Ctrl** mapping when the OSes of the teacher and the student differ.
+- File manager with two panels (own computer and the student): drag&drop of files and **folders**, queue, progress, speed, cancelling.
+- Toolbar: "view only", Ctrl+Alt+Del (stage 2), clipboard sync on/off, quality, statistics, disconnect.
 
 ### 2. Server
 
-Он намеренно минимальный, потому что приложением пользуется один преподаватель (см. [ADR-0001](adr/0001-stack.md)).
+It is minimal on purpose, because one teacher uses the app (see [ADR-0001](adr/0001-stack.md)).
 
-- **Signaling (WebSocket)**: онлайн-присутствие устройств, запрос подключения, пересылка SDP/ICE.
-- **Реестр устройств** (SQLite): `deviceId`, хеш device secret, `lastSeen`. Защищает от того, чтобы кто-то занял чужой ID.
-- **Teacher key**: секрет, который задаётся при развёртывании сервера (env). Только клиент с этим ключом может инициировать сессии и получать TURN-креды. Это защищает сервер и TURN от посторонних.
-- **Временные TURN-креды** (TURN REST API, shared secret с coturn).
-- Аккаунтов и логина нет: «пока только для меня». Если понадобится больше преподавателей, добавим.
+- **Signaling (WebSocket)**: online presence of devices, connection requests, forwarding of SDP/ICE.
+- **Device registry** (SQLite): `deviceId`, a hash of the device secret, `lastSeen`. Protects an ID from being taken by somebody else.
+- **Teacher key**: a secret set when the server is deployed (env). Only a client with this key can start sessions and get
+  TURN credentials. This protects the server and TURN from strangers.
+- **Temporary TURN credentials** (TURN REST API, a secret shared with coturn).
+- There are no accounts and no login: "only for me for now". If more teachers are needed, we will add them.
 
-### 3. coturn (свой)
+### 3. coturn (our own)
 
-На том же VPS. STUN дешёвый. TURN расходует трафик сервера.
+On the same VPS. STUN is cheap. TURN uses the traffic of the server.
 
-### 4. RemoteDesk Service (Windows, этап 2)
+### 4. RemoteDesk Service (Windows, stage 2)
 
-Нужен для управления **окнами администратора и запросами UAC** (установка IDE, Node.js и т.п.).
-См. раздел ниже и [ADR-0002](adr/0002-windows-elevation.md).
+Needed to control **administrator windows and UAC prompts** (installing an IDE, Node.js and so on).
+See the section below and [ADR-0002](adr/0002-windows-elevation.md).
 
-## Потоки
+## Flows
 
-### Подключение
+### Connecting
 
-1. Student-приложение стартует → WSS → `hello {deviceId, deviceSecret}` → сервер помечает устройство online.
-2. Студент сообщает преподавателю ID + OTP (через Zoom/Discord).
-3. Teacher → сервер: `session.request {deviceId}` (авторизован teacher key).
-4. Сервер → студенту: `session.incoming {sessionId, teacherName}`.
-5. Начинается WebRTC (offer/answer/ICE через сервер). По ещё **не авторизованному** data channel
-   teacher отправляет OTP, а агент студента его проверяет. Ввод и видео не включаются, пока не пройдены
-   **и OTP, и согласие студента**.
-   Запрос согласия появляется у студента только после верного OTP.
-6. Студент нажимает «Разрешить» → агент включает video track и обработку ввода.
-7. Teacher сохраняет/обновляет запись в адресной книге.
-8. Завершить может любая сторона: `session.end`. Студент — кнопкой на плашке или хоткеем.
-   После завершения OTP меняется.
+1. The student app starts → WSS → `hello {deviceId, deviceSecret}` → the server marks the device online.
+2. The student tells the teacher the ID + OTP (over Zoom/Discord).
+3. Teacher → server: `session.request {deviceId}` (authorized by the teacher key).
+4. Server → student: `session.incoming {sessionId, teacherName}`.
+5. WebRTC starts (offer/answer/ICE through the server). Over a data channel that is **not yet authorized** the teacher
+   sends the OTP, and the student's agent checks it. Input and video stay off until **both the OTP and the student's
+   consent** are there.
+   The student sees the consent request only after the right OTP.
+6. The student presses "Allow" → the agent turns on the video track and the input handling.
+7. The teacher app saves/updates the entry in the address book.
+8. Either side can end it: `session.end`. The student uses the button on the banner or the hotkey.
+   After the end the OTP changes.
 
-### Несколько мониторов
+### Several monitors
 
-- Студент отмечает в окне запроса, какие мониторы показать. Остальные преподаватель не видит даже в списке.
-- Агент отправляет `screens.list`: разрешённые мониторы и тот, что сейчас в кадре.
-- Teacher выбирает экран → `screens.select {id}` → агент меняет источник через
-  `RTCRtpSender.replaceTrack()`, без пересоздания соединения.
-- Режима «все экраны сразу» нет, только переключение.
-- Подключение/отключение мониторов и смена разрешения → новый `screens.list`.
+- In the request window the student marks which monitors to show. The teacher does not see the others even in the list.
+- The agent sends `screens.list`: the allowed monitors and the one that is shown now.
+- The teacher picks a screen → `screens.select {id}` → the agent changes the source with
+  `RTCRtpSender.replaceTrack()`, without a new connection.
+- There is no "all screens at once" mode, only switching.
+- Plugging/unplugging monitors and a change of the resolution → a new `screens.list`.
 
-### Координаты мыши
+### Mouse coordinates
 
-- Teacher отправляет **нормализованные** координаты `x, y ∈ [0..1]` + `screenId`. Событие для монитора, который
-  уже не показан, отбрасывается.
-- Агент: `absX = screen.x + x * screen.width` с учётом DPI/scaleFactor и отрицательных координат
-  (монитор слева/сверху от основного).
+- The teacher sends **normalized** coordinates `x, y ∈ [0..1]` + `screenId`. An event for a monitor that is no longer
+  shown is dropped.
+- The agent: `absX = screen.x + x * screen.width`, taking into account DPI/scaleFactor and negative coordinates
+  (a monitor to the left of or above the main one).
 
-### Клавиатура
+### Keyboard
 
-- Передаём `KeyboardEvent.code` (физическая клавиша) + `key` + модификаторы.
-- Агент маппит `code` → Windows scan code / VK (`SendInput` с `KEYEVENTF_SCANCODE`) или macOS CGKeyCode.
-- Раскладка (ru/en/ua) определяется на стороне студента.
-- Cmd ↔ Ctrl: настройка «авто» (по ОС сторон) / вкл / выкл.
-- Потеря фокуса окна teacher → `release-all`, чтобы у студента не «залипли» клавиши.
+- We send `KeyboardEvent.code` (the physical key) + `key` + modifiers.
+- The agent maps `code` → Windows scan code / VK (`SendInput` with `KEYEVENTF_SCANCODE`) or macOS CGKeyCode.
+- The layout (ru/en/ua) is decided on the student's side.
+- Cmd ↔ Ctrl: a setting "auto" (by the OSes of the sides) / on / off.
+- The teacher's window loses the focus → `release-all`, so that no keys stay stuck on the student's side.
 
-### Буфер обмена (MVP)
+### Clipboard (MVP)
 
-- Текст, в обе стороны, канал `control`. Работает, только пока преподаватель управляет и обе стороны не выключили
-  синхронизацию (по умолчанию включена).
-- Main process опрашивает буфер раз в 300 мс (`main/clipboard-sync.ts`) и отправляет `clipboard.set`. Защита от «эха»:
-  значение, пришедшее с другой стороны, обратно не отправляется.
-- Не отправляются: текст, скопированный до включения, помеченный менеджером паролей и длиннее 200 КБ.
-- Картинки (PNG до 10 МБ) идут отдельным каналом `clipboard-image` (фаза 9, docs/04); renderer получателя
-  раскодирует и заново кодирует картинку, main проверяет только заголовок PNG. Файлы через буфер — позже.
+- Text, in both directions, over the `control` channel. Works only while the teacher controls and neither side has
+  turned the sync off (it is on by default).
+- The main process polls the clipboard every 300 ms (`main/clipboard-sync.ts`) and sends `clipboard.set`. Echo
+  protection: a value that came from the other side is not sent back.
+- Not sent: text copied before the sync was on, text marked by a password manager, and text longer than 200 KB.
+- Images (PNG up to 10 MB) go over a separate channel `clipboard-image` (phase 9, docs/04); the receiver's renderer
+  decodes the image and encodes it again, the main process checks only the PNG header. Files through the clipboard: later.
 
-### Файлы и папки
+### Files and folders
 
-- Файловый менеджер из двух панелей. Панель студента показывает весь его диск; операции выполняет main process
-  студента (`main/files/`), он же проверяет разрешение до и после каждой операции.
-- Канал `files` (reliable, ordered). Размер **не ограничен**, поэтому:
-  - чтение и запись потоковые, в памяти не больше нескольких мегабайт;
-  - перед приёмом проверяем свободное место;
-  - backpressure через `bufferedAmount` и подтверждения записанного (`transfer.ack`);
-  - sha256 считается потоково и проверяется в конце, до этого файл лежит под временным именем.
-- **Папки**: отправитель обходит дерево, сообщает количество и размер, затем шлёт папки и файлы потоком. Каждое имя
-  проверяется (`..`, разделители, запрещённые имена Windows). Ссылки пропускаются.
-- Подтверждения у студента нет: файлы входят в разрешение на управление. При совпадении имён решает преподаватель:
-  заменить, оставить оба, пропустить.
-- Докачка после обрыва — nice-to-have.
+- A file manager with two panels. The student's panel shows their whole disk; the student's main process carries out the
+  operations (`main/files/`), and it checks the permission before and after each one.
+- The `files` channel (reliable, ordered). The size is **not limited**, therefore:
+  - reading and writing are streamed, with no more than a few megabytes in memory;
+  - the free space is checked before receiving;
+  - backpressure through `bufferedAmount` and acknowledgements of what was written (`transfer.ack`);
+  - sha256 is computed on the fly and checked at the end; until then the file has a temporary name.
+- **Folders**: the sender walks the tree, reports the count and the size, then streams folders and files. Every name is
+  checked (`..`, separators, names forbidden on Windows). Links are skipped.
+- The student does not confirm anything: files are part of the permission to control. When names collide, the teacher
+  decides: replace, keep both, skip.
+- Resuming after a lost connection is a nice-to-have.
 
-## Ограничения платформ
+## Platform limits
 
-### Windows: права администратора и UAC
+### Windows: administrator rights and UAC
 
-| Ситуация | Обычный процесс | Агент запущен «от администратора» | RemoteDesk Service (SYSTEM) |
+| Situation | Ordinary process | Agent run "as administrator" | RemoteDesk Service (SYSTEM) |
 |----------|-----------------|-----------------------------------|-----------------------------|
-| Обычные окна | ✅ | ✅ | ✅ |
-| Окна, запущенные от админа (установщик после UAC) | ❌ видно, но ввод блокирует UIPI | ✅ | ✅ |
-| Сам запрос UAC (Secure Desktop) | ❌ чёрный экран | ❌ чёрный экран | ✅ |
-| Экран блокировки, Ctrl+Alt+Del | ❌ | ❌ | ✅ |
+| Ordinary windows | ✅ | ✅ | ✅ |
+| Windows run as administrator (an installer after UAC) | ❌ visible, but UIPI blocks the input | ✅ | ✅ |
+| The UAC prompt itself (Secure Desktop) | ❌ black screen | ❌ black screen | ✅ |
+| Lock screen, Ctrl+Alt+Del | ❌ | ❌ | ✅ |
 
-План поэтапный (подробнее в [ADR-0002](adr/0002-windows-elevation.md)):
-- **Этап 1 (реализован):** студент перезапускает приложение с правами администратора — сам или по просьбе
-  преподавателя. Тогда доступны окна администратора. На запросе UAC студент сам нажимает «Да», а у teacher
-  показывается заглушка. Если активно окно администратора, а прав нет, teacher видит подсказку.
-  Код: `packages/native/src/system.rs`, `main/elevation.ts`, `main/obstacle-watcher.ts`.
-- **Этап 2:** Windows-служба на Rust под LocalSystem. Она запускает helper-процесс в сессии
-  пользователя (`CreateProcessAsUser` с токеном SYSTEM). Helper переключается на desktop `Winlogon`,
-  когда тот становится активным, захватывает его (GDI/DXGI) и инжектит ввод. Кадры Secure Desktop идут
-  с низким FPS (JPEG по data channel). Ctrl+Alt+Del — через `SendSAS`.
+The plan is in stages (more in [ADR-0002](adr/0002-windows-elevation.md)):
+- **Stage 1 (done):** the student restarts the app with administrator rights, on their own or at the teacher's request.
+  Administrator windows are then available. In a UAC prompt the student presses "Yes", and the teacher sees a
+  placeholder. If an administrator window is active and there are no rights, the teacher sees a hint.
+  Code: `packages/native/src/system.rs`, `main/elevation.ts`, `main/obstacle-watcher.ts`.
+- **Stage 2:** a Windows service in Rust under LocalSystem. It starts a helper process in the user's session
+  (`CreateProcessAsUser` with a SYSTEM token). The helper switches to the `Winlogon` desktop when it becomes active,
+  captures it (GDI/DXGI) and injects input. The frames of the Secure Desktop go with a low FPS (JPEG over a data
+  channel). Ctrl+Alt+Del goes through `SendSAS`. What was actually built is described in the ADR.
 
 ### macOS
 
-- Разрешения **Screen Recording** и **Accessibility**: студент выдаёт вручную, нужен онбординг.
-- Без Apple Developer ($99/год) приложение **не подписано Apple** (см. [ADR-0003](adr/0003-code-signing.md)):
-  - при первом запуске: System Settings → Privacy & Security → «Open Anyway»;
-  - ad-hoc подпись меняется с каждой сборкой, поэтому **после каждого обновления разрешения
-    Screen Recording/Accessibility придётся выдавать заново**;
-  - автообновление на macOS (Squirrel.Mac) требует подписи, поэтому обновления ставятся вручную.
-- Учитывая 10% студентов на macOS, это приемлемо, но процесс нужно объяснить.
+- The **Screen Recording** and **Accessibility** permissions are given by the student by hand, so onboarding is needed.
+- Without Apple Developer ($99 a year) the app is **not signed by Apple** (see [ADR-0003](adr/0003-code-signing.md)):
+  - on the first start: System Settings → Privacy & Security → "Open Anyway";
+  - the ad-hoc signature changes with every build, so **after each update the Screen Recording/Accessibility
+    permissions have to be given again**;
+  - auto-update on macOS (Squirrel.Mac) requires a signature, so updates are installed by hand.
+- With 10% of the students on macOS this is acceptable, but the process has to be explained.
 
-## Почему WebRTC
+## Why WebRTC
 
-- Аппаратные кодеки, адаптация битрейта, контроль перегрузок.
-- NAT traversal (ICE/STUN/TURN) из коробки.
-- Шифрование обязательно (DTLS-SRTP).
-- Data channels: ввод мыши — unreliable/unordered (минимальная задержка), всё остальное — reliable.
-- Опыт RustDesk берём как источник идей (особенно для Windows-службы и Secure Desktop),
-  но код не берём: у RustDesk AGPL, а у нас MIT.
+- Hardware codecs, bitrate adaptation, congestion control.
+- NAT traversal (ICE/STUN/TURN) out of the box.
+- Encryption is mandatory (DTLS-SRTP).
+- Data channels: mouse moves are unreliable/unordered (the lowest delay), everything else is reliable.
+- The experience of RustDesk is a source of ideas (above all for the Windows service and the Secure Desktop), but we do
+  not take its code: RustDesk is AGPL, and we are MIT.

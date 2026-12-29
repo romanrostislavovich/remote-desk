@@ -1,61 +1,61 @@
-# 01. Видение и границы проекта
+# 01. Vision and scope
 
-## Зачем
+## Why
 
-**RemoteDesk** — инструмент для **преподавателя программирования**. Он позволяет подключиться к ноутбуку
-или ПК студента, видеть его экран (один или несколько мониторов), управлять мышью и клавиатурой,
-передавать файлы и папки, синхронизировать буфер обмена. Звук и камера — **вне скоупа**
-(для них используются Zoom, Meet, Discord и т.п.).
+**RemoteDesk** is a tool for a **programming teacher**. It lets them connect to a student's laptop or PC, see its screen
+(one or several monitors), control the mouse and keyboard, transfer files and folders and share the clipboard. Sound and
+camera are **out of scope** (Zoom, Meet, Discord and the like are used for them).
 
-Пользователь — **один преподаватель** (автор проекта). Студентов от 5 до 100, разбросаны по миру.
-Подключение всегда **к одному студенту за раз**.
+The user is **one teacher** (the author of the project). There are 5 to 100 students, all over the world.
+The connection is always **to one student at a time**.
 
-Ориентиры: TeamViewer, AnyDesk, RustDesk. У RustDesk можно брать идеи, но не код и не основу:
-у него AGPL, а наш проект — **MIT, публичный репозиторий**.
+Reference points: TeamViewer, AnyDesk, RustDesk. Ideas may be taken from RustDesk, but not its code and not as a base:
+it is AGPL, and our project is **MIT with a public repository**.
 
-## Роли
+## Roles
 
-| Роль | Кто | Что делает |
+| Role | Who | What they do |
 |------|-----|-----------|
-| **Teacher** | Преподаватель (Windows, иногда macOS) | Подключается по ID + OTP, видит экран, управляет, обменивается файлами и буфером |
-| **Student** | Студент (Windows ~90%, macOS ~10%) | Запускает приложение, сообщает ID + OTP, разрешает подключение, может оборвать его в любой момент |
-| **Server** | Наш VPS | Signaling, реестр устройств, TURN |
+| **Teacher** | The teacher (Windows, sometimes macOS) | Connects with an ID + OTP, sees the screen, controls, exchanges files and the clipboard |
+| **Student** | A student (Windows ~90%, macOS ~10%) | Starts the app, tells the ID + OTP, allows the connection, can cut it at any moment |
+| **Server** | Our VPS | Signaling, device registry, TURN |
 
-## MVP (обязательно)
+## MVP (required)
 
-1. **Просмотр экрана** в реальном времени: задержка < 200 мс при хорошей сети, 15–30 FPS, чёткий текст в IDE.
-2. **Несколько мониторов**: список и переключение между ними (режим «все сразу» не нужен).
-3. **Мышь**: движение, клики L/R/M, двойной клик, drag, колесо.
-4. **Клавиатура**: все клавиши, модификаторы, сочетания, системные сочетания в полноэкранном режиме, маппинг Cmd ↔ Ctrl.
-5. **Файлы и папки** в обе стороны, без ограничения размера, с прогрессом и отменой.
-6. **Буфер обмена**: текст, в обе стороны.
-7. **Подключение по ID + одноразовому паролю** (как AnyDesk).
-8. **Адресная книга** у преподавателя: запоминание ID и имени, подключение по имени или ID.
-9. **Согласие студента**: каждое подключение подтверждается, unattended-доступа нет.
-   Студент всегда может оборвать сессию (кнопка + хоткей), сессия всегда видна (рамка + плашка).
-10. **Окна администратора на Windows** (установщики IDE, Node.js и т.п.): этап 1 в MVP — агент с правами администратора. Этап 2 — служба для UAC/Secure Desktop (см. [ADR-0002](adr/0002-windows-elevation.md)).
-11. **Локализация UI**: EN (по умолчанию), RU, UK.
+1. **Viewing the screen** in real time: delay < 200 ms on a good network, 15–30 FPS, sharp text in an IDE.
+2. **Several monitors**: a list and switching between them (an "all at once" mode is not needed).
+3. **Mouse**: movement, L/R/M clicks, double click, drag, wheel.
+4. **Keyboard**: all keys, modifiers, shortcuts, system shortcuts in full screen, Cmd ↔ Ctrl mapping.
+5. **Files and folders** in both directions, with no size limit, with progress and cancelling.
+6. **Clipboard**: text, in both directions.
+7. **Connecting with an ID + one-time password** (like AnyDesk).
+8. **Address book** for the teacher: remembers the ID and the name, connects by name or ID.
+9. **Consent of the student**: every connection is confirmed, there is no unattended access.
+   The student can always cut the session (button + hotkey), and the session is always visible (frame + banner).
+10. **Administrator windows on Windows** (installers of an IDE, Node.js and so on): stage 1 in the MVP is an agent with
+    administrator rights. Stage 2 is a service for UAC/Secure Desktop (see [ADR-0002](adr/0002-windows-elevation.md)).
+11. **UI localization**: EN (default), RU, UK.
 
-## После MVP
+## After the MVP
 
-- Служба Windows: UAC-запрос, экран блокировки, Ctrl+Alt+Del (этап 2 повышения прав).
-- Докачка файлов после обрыва.
-- Буфер обмена: картинки и файлы.
-- Адаптивное качество, панель статистики соединения.
-- «Указка» и рисование поверх экрана (пока не нужно).
+- Windows service: UAC prompt, lock screen, Ctrl+Alt+Del (stage 2 of elevation).
+- Resuming files after a lost connection.
+- Clipboard: images and files.
+- Adaptive quality, a panel with connection statistics.
+- A pointer and drawing over the screen (not needed for now).
 
-## Явно вне скоупа
+## Explicitly out of scope
 
-- Звук, камера, чат, запись сессий.
-- Режим «класс» (несколько студентов одновременно).
-- Unattended-доступ.
-- Аккаунты студентов и многопользовательский режим преподавателей.
-- Linux (и как student, и как teacher), мобильные платформы.
+- Sound, camera, chat, session recording.
+- A "class" mode (several students at once).
+- Unattended access.
+- Student accounts and a multi-user mode for teachers.
+- Linux (as a student and as a teacher), mobile platforms.
 
-## Критерии успеха MVP
+## Success criteria of the MVP
 
-- От получения ID + OTP до появления экрана студента проходит **< 30 секунд**.
-- Работает, когда оба за домашними NAT, в том числе через TURN, между разными странами.
-- Преподаватель может установить на машину студента программу, которая требует прав администратора
-  (на этапе 1 студент сам нажимает «Да» в запросе UAC).
-- Студент прерывает сессию одним действием, после чего ввод гарантированно прекращается.
+- From getting the ID + OTP to seeing the student's screen takes **< 30 seconds**.
+- It works when both are behind home NATs, also through TURN and between different countries.
+- The teacher can install a program that needs administrator rights on the student's machine
+  (in stage 1 the student presses "Yes" in the UAC prompt).
+- The student cuts the session with one action, after which input is guaranteed to stop.

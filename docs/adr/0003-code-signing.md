@@ -1,47 +1,46 @@
-# ADR-0003: Подпись кода и распространение
+# ADR-0003: Code signing and distribution
 
-- Статус: принято (2026-12-19)
+- Status: accepted (2026-12-19)
 
-## Контекст
+## Context
 
-- Платить не хочется ни за Apple Developer, ни за сертификат Microsoft.
-- Без подписи на Windows появляется SmartScreen «Windows защитила ваш компьютер», а антивирусы
-  чаще срабатывают на ПО удалённого управления.
-- Проект публичный, лицензия MIT, то есть OSS.
+- We do not want to pay for Apple Developer or for a Microsoft certificate.
+- Without a signature Windows shows the SmartScreen message "Windows protected your PC", and antivirus programs react to
+  remote control software more often.
+- The project is public under the MIT license, that is, OSS.
 
-## Варианты для Windows (бесплатные)
+## Options for Windows (free)
 
-| Вариант | Как работает | Ограничения |
+| Option | How it works | Limits |
 |---------|--------------|-------------|
-| **SignPath Foundation** (рекомендуется) | Бесплатная подпись для OSS-проектов. Сборка в GitHub Actions, подпись через SignPath, сертификат выдаётся на SignPath Foundation | Нужна заявка и одобрение. Подписывать можно только то, что собрано CI из публичного репозитория. Сначала нужно набрать минимальную «историю» проекта. Условия проверить при подаче |
-| Microsoft Store (бесплатный аккаунт для частных разработчиков) | Store подписывает MSIX-пакет | MSIX + Windows-служба (этап 2) — ограничено и сложно. Для удалённого управления может потребоваться ревью. Резервный вариант |
-| Self-signed сертификат | Подписываем сами | **Не убирает SmartScreen**: сертификат пришлось бы ставить в доверенные на каждой машине студента. Не подходит |
-| Без подписи | — | Студент нажимает «Подробнее → Выполнить в любом случае». Подходит **на время разработки** |
+| **SignPath Foundation** (recommended) | Free signing for OSS projects. The build runs in GitHub Actions, SignPath signs it, the certificate is issued to SignPath Foundation | Needs an application and an approval. Only what CI has built from a public repository can be signed. The project first needs some "history". Check the terms when applying |
+| Microsoft Store (a free account for individual developers) | The Store signs the MSIX package | MSIX + a Windows service (stage 2) is limited and hard. Remote control may need a review. A fallback |
+| Self-signed certificate | We sign it ourselves | **Does not remove SmartScreen**: the certificate would have to be trusted on every student's machine. Not suitable |
+| No signature | — | The student presses "More info → Run anyway". Suitable **during development** |
 
-Примечание: даже с OV-подписью SmartScreen может предупреждать, пока у издателя не накопится «репутация».
+Note: even with an OV signature SmartScreen may warn until the publisher has built up a "reputation".
 
-### Smart App Control (обнаружено в фазе 0, 2026-12-19)
+### Smart App Control (found in phase 0, 2026-12-19)
 
-На Windows 11 со включённым **Smart App Control (SAC)** неподписанные программы и DLL **блокируются
-без возможности «Запустить всё равно»**. SAC включается на чистых установках Windows 11, на части машин
-он выключен или работает в режиме оценки. Последствия:
-- **Для студентов**: на машине с включённым SAC неподписанный RemoteDesk не запустится вообще.
-  Подпись (SignPath) нужна уже к первому реальному уроку, а не «когда-нибудь».
-- **Для разработки**: на машине разработчика SAC блокирует build-скрипты Rust (`os error 4551`)
-  и свежесобранный `.node`-модуль. Нативную часть собираем и тестируем в CI, а локально — только
-  после решения из [09-open-questions.md](../09-open-questions.md) (раунд 3).
+On Windows 11 with **Smart App Control (SAC)** on, unsigned programs and DLLs are **blocked with no "Run anyway"**. SAC is
+turned on at clean installations of Windows 11; on some machines it is off or in the evaluation mode. Consequences:
+- **For students**: on a machine with SAC on, an unsigned RemoteDesk does not start at all.
+  The signature (SignPath) is needed already for the first real lesson, not "some day".
+- **For development**: on the developer's machine SAC blocks Rust build scripts (`os error 4551`) and a freshly built
+  `.node` module. The native part is built and tested in CI, and locally only after the decision from
+  [09-open-questions.md](../09-open-questions.md) (round 3).
 
-## Варианты для macOS (без $99)
+## Options for macOS (without the $99)
 
-- Ad-hoc подпись (electron-builder делает её автоматически на Apple Silicon).
-- Студент один раз разрешает запуск: System Settings → Privacy & Security → «Open Anyway».
-- **Разрешения Screen Recording/Accessibility сбрасываются при каждом обновлении** (меняется подпись), поэтому после обновления их нужно выдать заново.
-- Автообновление недоступно: приложение только сообщает о новой версии.
+- An ad-hoc signature (electron-builder makes it automatically on Apple Silicon).
+- The student allows the app once: System Settings → Privacy & Security → "Open Anyway".
+- **The Screen Recording/Accessibility permissions are reset with every update** (the signature changes), so after an update they have to be given again.
+- No auto-update: the app only tells about a new version.
 
-## Решение
+## Decision
 
-1. На время разработки — без подписи.
-2. Подать заявку в **SignPath Foundation**, когда будет первый рабочий релиз (MVP), и настроить подпись в GitHub Actions.
-3. macOS — ad-hoc и подробная инструкция для студентов со скриншотами на 3 языках.
-   Текст заявки и дальнейшие шаги: [signpath-application.md](../signpath-application.md).
-4. Если SignPath откажет, рассмотреть Microsoft Store или вернуться к вопросу платного сертификата / Azure Artifact Signing.
+1. No signature during development.
+2. Apply to **SignPath Foundation** when there is a first working release (MVP), and set up signing in GitHub Actions.
+3. macOS: ad-hoc and detailed instructions for students with screenshots in 3 languages.
+   The text of the application and the next steps: [signpath-application.md](../signpath-application.md).
+4. If SignPath refuses, consider the Microsoft Store or come back to the question of a paid certificate / Azure Artifact Signing.

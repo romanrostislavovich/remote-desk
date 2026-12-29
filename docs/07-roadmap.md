@@ -1,122 +1,122 @@
-# 07. Роадмап
+# 07. Roadmap
 
-Дедлайна нет. Каждая фаза заканчивается **работающим демо**, каждая фаза — отдельная ветка и PR.
-**Перед стартом каждой фазы задаём уточняющие вопросы** (правило из `CLAUDE.md`).
+There is no deadline. Every phase ends with a **working demo**; every phase is its own branch and PR.
+**Before each phase we ask clarifying questions** (a rule from `CLAUDE.md`).
 
 ---
 
-## Фаза 0 — Фундамент
+## Phase 0: Foundation
 
-- [x] Монорепо: pnpm workspaces, TS, ESLint + Prettier, Vitest, `LICENSE` (MIT).
-- [x] `apps/desktop`: Electron (main/preload) + Angular renderer, пустой экран с переключателем Student/Teacher.
-- [x] Transloco: en/ru/uk, переключатель языка, скрипт проверки отсутствующих ключей.
-- [x] `packages/native`: каркас napi-rs (`getDisplays()`). Собирается и проверяется в CI на Windows и macOS; локальная сборка заблокирована Smart App Control (см. ADR-0003).
+- [x] Monorepo: pnpm workspaces, TS, ESLint + Prettier, Vitest, `LICENSE` (MIT).
+- [x] `apps/desktop`: Electron (main/preload) + Angular renderer, an empty screen with a Student/Teacher switch.
+- [x] Transloco: en/ru/uk, a language switch, a script that checks for missing keys.
+- [x] `packages/native`: the napi-rs skeleton (`getDisplays()`). Built and checked in CI on Windows and macOS; the local build is blocked by Smart App Control (see ADR-0003).
 - [x] `apps/server`: Fastify `/health`.
-- [x] `packages/protocol`: первые схемы.
+- [x] `packages/protocol`: the first schemas.
 - [x] `infra/docker-compose.dev.yml` (server + coturn).
 - [x] GitHub Actions: lint + test + build (Windows, macOS).
-- [x] `.claude/agents/*` и `.claude/skills/*` — все из [08](08-skills-and-agents.md).
-- [x] Брендинг: имя RemoteDesk, логотип/иконка, палитра (агент `designer`).
+- [x] `.claude/agents/*` and `.claude/skills/*`: all from [08](08-skills-and-agents.md).
+- [x] Branding: the name RemoteDesk, logo/icon, palette (the `designer` agent).
 
-**Демо:** `pnpm dev` поднимает сервер и приложение; язык переключается.
+**Demo:** `pnpm dev` starts the server and the app; the language can be switched.
 
-## Фаза 1 — Видеть экран
+## Phase 1: See the screen
 
 - [x] Signaling: hello, session.request/incoming/ready, rtc.*.
-- [x] Student: захват основного монитора, `contentHint: 'text'`.
-- [x] Teacher: видео, fit/1:1, полный экран.
-- [x] Простое подтверждение у студента (без OTP).
-- [x] Device ID + device secret, реестр устройств (SQLite), teacher key (перенесено из фазы 5).
-- [x] Рамка на всех мониторах, плашка, хоткей отключения (перенесено из фазы 5).
-- [ ] Ручная проверка на двух машинах в одной сети.
+- [x] Student: capture of the main monitor, `contentHint: 'text'`.
+- [x] Teacher: video, fit/1:1, full screen.
+- [x] A simple confirmation by the student (without an OTP).
+- [x] Device ID + device secret, device registry (SQLite), teacher key (moved from phase 5).
+- [x] Frame on all monitors, banner, disconnect hotkey (moved from phase 5).
+- [ ] Manual check on two machines in one network.
 
-**Демо:** две машины в одной сети, преподаватель видит экран студента.
+**Demo:** two machines in one network, the teacher sees the student's screen.
 
-## Фаза 2 — Управление
+## Phase 2: Control
 
-- [x] `packages/native`: `SendInput` (Windows), CGEvent (macOS); таблицы keycodes + тесты.
-- [x] Перехват ввода в Teacher, нормализация координат, DPI, `release-all`.
-- [x] Системные сочетания в полноэкранном режиме, маппинг Cmd ↔ Ctrl.
-- [x] Отдельное согласие студента на управление, режим «только просмотр».
-- [x] macOS: онбординг разрешений.
-- [x] CI: e2e с реальным вводом (Windows), архивы приложения для проверки.
-- [ ] Ручная проверка в Windows VM ([чек-лист](10-manual-testing.md)).
-- [ ] Ручная проверка на Mac ([чек-лист](10-manual-testing.md)).
+- [x] `packages/native`: `SendInput` (Windows), CGEvent (macOS); keycode tables + tests.
+- [x] Capturing input in the teacher app, normalized coordinates, DPI, `release-all`.
+- [x] System shortcuts in full screen, Cmd ↔ Ctrl mapping.
+- [x] A separate consent of the student to control, a "view only" mode.
+- [x] macOS: onboarding for the permissions.
+- [x] CI: e2e with real input (Windows), app archives for testing.
+- [ ] Manual check in a Windows VM ([checklist](10-manual-testing.md)).
+- [ ] Manual check on a Mac ([checklist](10-manual-testing.md)).
 
-**Демо:** преподаватель пишет код в IDE студента.
+**Demo:** the teacher writes code in the student's IDE.
 
-## Фаза 3 — Мониторы
+## Phase 3: Monitors
 
-- [x] `screens.list/select`, `replaceTrack`, hot-plug, разные DPI, отрицательные координаты.
-- [x] UI переключателя с миниатюрами.
-- [x] Студент выбирает, какие мониторы показать; рамка выделяет просматриваемый.
-- [ ] Ручная проверка с несколькими мониторами ([чек-лист](10-manual-testing.md)).
+- [x] `screens.list/select`, `replaceTrack`, hot-plug, different DPI, negative coordinates.
+- [x] UI of the switcher with thumbnails.
+- [x] The student chooses which monitors to show; the frame highlights the one being viewed.
+- [ ] Manual check with several monitors ([checklist](10-manual-testing.md)).
 
-## Фаза 4 — Буфер обмена + файлы и папки
+## Phase 4: Clipboard + files and folders
 
-- [x] Буфер обмена (текст, обе стороны, защита от эха, переключатель).
-- [x] Файловый движок: потоковая передача, backpressure, sha256, проверка свободного места.
-- [x] Папки: рекурсивная передача, санитизация путей.
-- [x] UI: две панели, клавиши, drag&drop, очередь, прогресс/скорость/ETA, отмена; журнал действий у студента.
-- [ ] Ручная проверка на двух компьютерах ([чек-лист](10-manual-testing.md)).
+- [x] Clipboard (text, both sides, echo protection, a switch).
+- [x] File engine: streaming, backpressure, sha256, a check of the free space.
+- [x] Folders: recursive transfer, path sanitizing.
+- [x] UI: two panels, keys, drag&drop, queue, progress/speed/ETA, cancelling; a log of actions for the student.
+- [ ] Manual check on two computers ([checklist](10-manual-testing.md)).
 
-**Демо:** преподаватель отправляет папку с заданием (сотни файлов, гигабайты), студент — результат.
+**Demo:** the teacher sends a folder with a task (hundreds of files, gigabytes), the student sends the result.
 
-## Фаза 5 — ID + OTP, адресная книга, интернет
+## Phase 5: ID + OTP, address book, internet
 
-- [x] OTP-авторизация по data channel, лимит попыток.
-- [x] Адресная книга Teacher: имя, ID, заметки, онлайн-статус, поиск, экспорт/импорт.
-- [x] coturn + временные креды, тест TURN-only (локально и в CI).
-- [x] Файлы и инструкция для VPS: [infra/README.md](../infra/README.md).
-- [x] Деплой на отдельный VPS (2026-12-29): HTTPS, пять сеансов подряд через TURN, запуск после перезагрузки.
-- [ ] Ручная проверка через интернет ([чек-лист](10-manual-testing.md)).
+- [x] OTP authorization over the data channel, a limit of attempts.
+- [x] Address book of the teacher: name, ID, notes, online status, search, export/import.
+- [x] coturn + temporary credentials, a TURN-only test (locally and in CI).
+- [x] Files and instructions for a VPS: [infra/README.md](../infra/README.md).
+- [x] Deployment to a separate VPS (2026-12-29): HTTPS, five sessions in a row through TURN, a start after a reboot.
+- [ ] Manual check over the internet ([checklist](10-manual-testing.md)).
 
-**Демо:** урок через интернет с студентом из другой страны.
+**Demo:** a lesson over the internet with a student from another country.
 
-## Фаза 6 — Права администратора, этап 1
+## Phase 6: Administrator rights, stage 1
 
-- [x] «Перезапустить с правами администратора» (студент) и запрос от Teacher.
-- [x] Определение Secure Desktop → заглушка у Teacher; подсказка, если активно окно администратора.
-- [ ] Тест: установка Node.js и VS Code на чистой Windows VM через RemoteDesk ([чек-лист](10-manual-testing.md)).
+- [x] "Restart as administrator" (student) and a request from the teacher.
+- [x] Detecting the Secure Desktop → a placeholder for the teacher; a hint if an administrator window is active.
+- [ ] Test: installing Node.js and VS Code on a clean Windows VM through RemoteDesk ([checklist](10-manual-testing.md)).
 
-## Фаза 7 — Упаковка и релиз
+## Phase 7: Packaging and release
 
-- [x] electron-builder: NSIS (Windows, в Program Files: приложение запускают и от администратора), dmg ad-hoc (macOS).
-- [x] electron-updater (Windows), уведомление о версии (macOS).
-- [x] CI-релиз: тег `v*` собирает, проверяет и создаёт черновик в GitHub Releases.
-- [x] Публикация [0.1.0](https://github.com/romanrostislavovich/remote-desk/releases/tag/v0.1.0) (pre-release, 2026-12-20).
-- [x] Публикация [0.2.0](https://github.com/romanrostislavovich/remote-desk/releases/tag/v0.2.0) (pre-release, 2026-12-22).
-- [x] Публикация [0.3.0](https://github.com/romanrostislavovich/remote-desk/releases/tag/v0.3.0) (pre-release, 2026-12-29).
-- [ ] Заявка в SignPath Foundation ([текст](signpath-application.md)), подпись в CI.
-- [x] Инструкции для студентов ([EN](install/en.md)/[RU](install/ru.md)/[UK](install/uk.md)): установка, SmartScreen, macOS-разрешения.
+- [x] electron-builder: NSIS (Windows, into Program Files: the app is also run as administrator), dmg ad-hoc (macOS).
+- [x] electron-updater (Windows), a notice about a new version (macOS).
+- [x] CI release: a tag `v*` builds, checks and creates a draft in GitHub Releases.
+- [x] Published [0.1.0](https://github.com/romanrostislavovich/remote-desk/releases/tag/v0.1.0) (pre-release, 2026-12-20).
+- [x] Published [0.2.0](https://github.com/romanrostislavovich/remote-desk/releases/tag/v0.2.0) (pre-release, 2026-12-22).
+- [x] Published [0.3.0](https://github.com/romanrostislavovich/remote-desk/releases/tag/v0.3.0) (pre-release, 2026-12-29).
+- [ ] Application to SignPath Foundation ([text](signpath-application.md)), signing in CI.
+- [x] Instructions for students ([EN](install/en.md)/[RU](install/ru.md)/[UK](install/uk.md)): installation, SmartScreen, macOS permissions.
 
-**→ MVP готов.**
+**→ The MVP is ready.**
 
-## Фаза 8 — Права администратора, этап 2 (служба)
+## Phase 8: Administrator rights, stage 2 (service)
 
-- [ ] Проверка 0.3.0 вместе со службой в виртуальной машине ([сценарий](10-manual-testing.md)).
-- [x] `native/service` (Rust): LocalSystem, helper в сессии, захват и ввод на запросе UAC и в окнах администратора.
-- [x] Named pipe с ACL и проверкой приложения; установка и удаление службы кнопкой в приложении и установщиком.
-- [x] Отдельное security-ревью (2026-12-20), находки исправлены.
+- [ ] Check of 0.3.0 together with the service in a virtual machine ([scenario](10-manual-testing.md)).
+- [x] `native/service` (Rust): LocalSystem, a helper in the session, capture and input in a UAC prompt and in administrator windows.
+- [x] A named pipe with an ACL and a check of the app; the service is installed and removed with a button in the app and by the installer.
+- [x] A separate security review (2026-12-20), the findings are fixed.
 
-## Фаза 9 — Полировка
+## Phase 9: Polish
 
-Решения — [раунд 13](09-open-questions.md#раунд-13--перед-фазой-9-). Несколько PR.
+The decisions are in [round 13](09-open-questions.md#round-13-before-phase-9-). Several PRs.
 
-- [x] Статистика соединения (значок у преподавателя) и качество картинки: автоматически, чёткость, плавность.
-- [x] Восстановление сеанса после обрыва (до 2 минут) и докачка файлов.
-- [x] Картинки в буфере обмена.
-- [x] «Указка»: точка и исчезающие обводки поверх экрана студента.
+- [x] Connection statistics (a mark for the teacher) and picture quality: automatic, sharpness, smoothness.
+- [x] Recovery of a session after a lost connection (up to 2 minutes) and resuming of files.
+- [x] Images in the clipboard.
+- [x] Pointer: a dot and fading strokes over the student's screen.
 
 ---
 
-## Риски
+## Risks
 
-| Риск | Вероятность | Митигация |
+| Risk | Probability | Mitigation |
 |------|-------------|-----------|
-| SignPath не одобрит заявку / задержит | Средняя | Пока работаем без подписи. Резерв — MS Store / платный сертификат |
-| Антивирусы помечают приложение (remote control) | Высокая | Подпись, прозрачный UX, отправка ложных срабатываний вендорам |
-| macOS: сброс разрешений при каждом обновлении | Определённая | Редкие релизы для macOS, понятная инструкция |
-| Служба SYSTEM (фаза 8) сложнее ожиданий | Высокая | Этап 1 закрывает основной сценарий, фаза 8 не блокирует MVP |
-| Передача огромных папок (`node_modules`) медленная | Высокая | Предупреждение в UI, предложение архивировать |
-| Плохая читаемость текста при плохой сети | Средняя | `maintain-resolution`, VP9/AV1 screen content, ограничение FPS вместо разрешения |
+| SignPath does not approve the application / takes long | Medium | We work without a signature for now. Fallback: MS Store / a paid certificate |
+| Antivirus programs flag the app (remote control) | High | Signature, transparent UX, reporting false positives to the vendors |
+| macOS: permissions are reset with every update | Certain | Rare releases for macOS, clear instructions |
+| The SYSTEM service (phase 8) is harder than expected | High | Stage 1 covers the main scenario, phase 8 does not block the MVP |
+| Transferring huge folders (`node_modules`) is slow | High | A warning in the UI, a suggestion to make an archive |
+| Text is hard to read on a bad network | Medium | `maintain-resolution`, VP9/AV1 screen content, limiting FPS instead of the resolution |
