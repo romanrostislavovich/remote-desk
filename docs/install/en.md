@@ -34,7 +34,7 @@ teacher.
 
 ## Before the lesson
 
-1. Choose **Student**, open **Connection settings** and enter your name and the server address from your teacher.
+1. Open **Connection settings** and enter your name and the server address from your teacher.
 2. Tell the teacher the **ID** and the **one-time password**.
 3. Choose what to allow: only viewing, or control. Control also opens your files and the clipboard to the teacher.
 

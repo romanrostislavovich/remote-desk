@@ -38,6 +38,9 @@
   padding-top: 8px;
 }
 
-.save {
-  align-self: flex-end;
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
 }

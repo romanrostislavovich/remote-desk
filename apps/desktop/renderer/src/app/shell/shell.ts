@@ -1,9 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, resource } from '@angular/core';
-import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatSelectModule } from '@angular/material/select';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { TranslocoDirective } from '@jsverse/transloco';
-import { LANGUAGES, type AppMode, type Language } from '../../../../shared/settings';
+import { LANGUAGES, type Language } from '../../../../shared/settings';
 import { DesktopApi } from '../core/desktop-api';
 import { SettingsService } from '../core/settings.service';
 import { StudentHome } from '../student/student-home';
@@ -19,7 +18,6 @@ const LANGUAGE_NAMES: Record<Language, string> = { en: 'English', ru: 'Русс�
   selector: 'rd-shell',
   imports: [
     MatToolbarModule,
-    MatButtonToggleModule,
     MatSelectModule,
     TranslocoDirective,
     SessionViewer,
@@ -48,10 +46,6 @@ export class Shell {
     () =>
       this.teacherSession.state().phase !== 'idle' || this.studentSession.state().phase !== 'idle',
   );
-
-  protected setMode(mode: AppMode): void {
-    void this.settingsService.update({ mode });
-  }
 
   protected setLanguage(language: Language): void {
     void this.settingsService.update({ language });
