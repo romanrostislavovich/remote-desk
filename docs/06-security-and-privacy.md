@@ -96,6 +96,8 @@ So security and transparency for the student are a requirement, not an option.
 ## Data
 
 - Server: `deviceId`, a hash of `deviceSecret`, `lastSeen`. No names and no IP addresses in permanent storage.
+- Server log (rotated): the OS and the app version of both sides, the random session number, and why a session ended, as
+  codes. No names, Device IDs or texts from the computers.
 - Teacher (local, not encrypted): the address book (ID, name, notes, dates); the export is plain JSON with the same data.
 - Not stored anywhere: the screen, key presses, files, the clipboard.
 - For students: a short and clear note (EN/RU/UK) about what the teacher sees and how to cut the session.

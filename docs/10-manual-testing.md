@@ -180,6 +180,8 @@ Needs a student with two or more monitors. A hypervisor can usually add a second
 - [ ] Unplug the monitor being viewed: the picture moves to another allowed one.
 - [ ] Unplug all allowed monitors: the session ends with a clear message.
 - [ ] Plug in a monitor during a session: it does not appear for the teacher.
+- [ ] Close the student's app and start `RemoteDesk.exe --gdi-capture` (the older capture of Windows): every allowed monitor
+  shows its own picture, switching works.
 - [ ] Change the resolution or the scale during a session: the picture and the clicks stay exact.
 
 ## Checklist: password and address book

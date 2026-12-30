@@ -50,6 +50,11 @@ export class TeacherHome {
   protected readonly idle = computed(() => this.phase() === 'idle');
   /** The computers are connected, and only the password has to be entered again. */
   protected readonly wrongOtp = computed(() => this.phase() === 'wrong-otp');
+  /** The session has not ended because somebody wanted it. */
+  protected readonly problem = computed(() => {
+    const { endReason } = this.session.state();
+    return endReason !== 'student-ended' && endReason !== 'restarting';
+  });
   protected readonly canConnect = computed(
     () =>
       this.otp() !== null &&

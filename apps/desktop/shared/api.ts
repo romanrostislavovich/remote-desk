@@ -1,4 +1,5 @@
 import type {
+  CaptureFailure,
   ControlMode,
   Elevation,
   ErrorCode,
@@ -34,6 +35,8 @@ export interface DisplayInfo {
   height: number;
   scaleFactor: number;
   primary: boolean;
+  /** Windows: its number among the display devices, as used by the GDI capture. */
+  captureIndex?: number | undefined;
 }
 
 export type DisplaysResult =
@@ -200,7 +203,7 @@ export type SessionEvent =
    * peer connection (ICE restart) if it is broken.
    */
   | { type: 'resumed' }
-  | { type: 'ended'; reason: SessionEndReason }
+  | { type: 'ended'; reason: SessionEndReason; detail?: CaptureFailure | undefined }
   | { type: 'request-failed'; code: ErrorCode | 'NOT_CONNECTED' };
 
 /** Content of the "session is active" banner on the student's screen. */

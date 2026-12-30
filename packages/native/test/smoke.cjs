@@ -8,6 +8,9 @@ assert.ok(Array.isArray(displays));
 if (process.platform === 'win32') {
   assert.ok(displays.length >= 1, 'expected at least one display on Windows');
   assert.equal(displays.filter((d) => d.primary).length, 1, 'expected exactly one primary display');
+  const indexes = displays.map((d) => d.captureIndex);
+  assert.ok(indexes.every(Number.isInteger), 'expected a capture index for every display');
+  assert.equal(new Set(indexes).size, displays.length, 'expected different capture indexes');
 }
 assert.equal(native.inputObstacle(), null);
 const elevation = native.elevation();

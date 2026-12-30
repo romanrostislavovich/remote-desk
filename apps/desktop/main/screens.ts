@@ -2,6 +2,8 @@ import { desktopCapturer, screen, type Display } from 'electron';
 import type { ScreenInfo } from '@remote-desk/protocol';
 import type { ScreenThumbnail } from '../shared/api';
 import type { Rect } from './banner-position';
+import { matchSource } from './capture-source';
+import { getDisplays } from './native';
 
 const THUMBNAIL_SIZE = { width: 320, height: 200 };
 const THUMBNAIL_QUALITY = 70;
@@ -47,11 +49,11 @@ export function findSource(
   sources: Electron.DesktopCapturerSource[],
   id: string,
 ): Electron.DesktopCapturerSource | undefined {
-  const source = sources.find((s) => s.display_id === id);
-  if (source) return source;
-  // display_id may be empty on some systems; with one monitor there is nothing to confuse.
-  const single = sources.length === 1 && screen.getAllDisplays().length === 1;
-  return single && getScreenRect(id) ? sources[0] : undefined;
+  const monitor = { id, rect: getScreenRect(id), single: screen.getAllDisplays().length === 1 };
+  return matchSource(sources, monitor, () => {
+    const result = getDisplays();
+    return result.available ? result.displays : [];
+  });
 }
 
 /** Small pictures of the given monitors. The caller checks that they may be shown. */

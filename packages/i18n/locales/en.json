@@ -107,6 +107,15 @@
     "too-many-attempts": "The wrong password was entered three times. The student has a new one now.",
     "restarting": "The student's app is restarting with administrator rights. Ask for the new password and connect again."
   },
+  "captureFailed": {
+    "no-permission": "macOS does not allow RemoteDesk to record the screen. On the student's computer open System Settings → Privacy & Security → Screen Recording, turn on RemoteDesk and restart it.",
+    "indicators": "The frame around the screen or the disconnect hotkey did not turn on, and a session does not start without them. Restart RemoteDesk on the student's computer.",
+    "no-sources": "The student's computer does not give a picture of the screen. Restart RemoteDesk on it; if that does not help, restart the computer.",
+    "monitor-not-found": "The student's computer does not tell its monitors apart. Leave one display on it (on Windows: Win+P → PC screen only) and connect again.",
+    "not-started": "The student's computer refused to capture the screen. Restart RemoteDesk on it; if that does not help, restart the computer.",
+    "unknown": "Restart RemoteDesk on the student's computer.",
+    "newPassword": "The student has a new password now: ask for it to connect again."
+  },
   "viewer": {
     "video": "Student's screen",
     "unnamed": "Student",

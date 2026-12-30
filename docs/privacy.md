@@ -9,6 +9,9 @@ RemoteDesk has no analytics, advertising or accounts. It connects to other syste
 | The teacher's name and key             | The same server, which passes the name on to the student. They are not stored there                                                                              | While the app is open in the teacher mode         |
 | Request for the list of versions, IP   | GitHub ([its privacy statement](https://docs.github.com/site-policy/privacy-policies/github-general-privacy-statement))                                           | After the start and every 4 hours; on an update   |
 
+The server also logs the operating system and the app version of both sides and why a session ended, to find the causes
+of failures; the log has no names and no Device IDs.
+
 The one-time password never goes to the server. The teacher's address book stays on the teacher's computer.
 
 The server is run by your teacher or by whoever gave you its address. The authors of RemoteDesk receive no data from it.

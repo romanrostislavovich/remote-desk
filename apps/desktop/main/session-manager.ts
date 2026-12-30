@@ -1,5 +1,6 @@
 import {
   SESSION_RECOVERY_MS,
+  type CaptureFailure,
   type ClientMessage,
   type ControlMode,
   type PointerMessage,
@@ -80,6 +81,7 @@ interface UnsentEnd {
   sessionId: string;
   token: string;
   reason: SessionEndReason;
+  detail: CaptureFailure | undefined;
   at: number;
 }
 
@@ -192,7 +194,7 @@ export class SessionManager {
       await this.options.indicators.show(session.mode, first.id);
     } catch (err) {
       console.error('Session indicators failed, refusing the session', err);
-      if (this.session === session) this.end('capture-failed');
+      if (this.session === session) this.end('capture-failed', 'indicators');
       return null;
     }
     // The session may have ended while the indicators were loading.
@@ -265,17 +267,28 @@ export class SessionManager {
   }
 
   /** Ends the current session from this side. */
-  end(reason: SessionEndReason): void {
+  end(reason: SessionEndReason, detail?: CaptureFailure): void {
     const session = this.session;
     if (!session) return;
     if (session.id) {
-      const sent = this.options.send({ type: 'session.end', sessionId: session.id, reason });
+      const sent = this.options.send({
+        type: 'session.end',
+        sessionId: session.id,
+        reason,
+        detail,
+      });
       if (!sent && session.token) {
         // Otherwise the other side would wait for this one until the server gives up.
-        this.unsentEnd = { sessionId: session.id, token: session.token, reason, at: Date.now() };
+        this.unsentEnd = {
+          sessionId: session.id,
+          token: session.token,
+          reason,
+          detail,
+          at: Date.now(),
+        };
       }
     }
-    this.finish(reason);
+    this.finish(reason, detail);
   }
 
   /** Ends the session because of the hotkey, the banner, or the app window closing. */
@@ -308,9 +321,9 @@ export class SessionManager {
     const unsent = this.unsentEnd;
     this.unsentEnd = null;
     if (unsent && Date.now() - unsent.at < SESSION_RECOVERY_MS) {
-      const { sessionId, token, reason } = unsent;
+      const { sessionId, token, reason, detail } = unsent;
       this.options.send({ type: 'session.resume', sessionId, resumeToken: token });
-      this.options.send({ type: 'session.end', sessionId, reason });
+      this.options.send({ type: 'session.end', sessionId, reason, detail });
     }
     const session = this.session;
     if (session?.offline && session.id && session.token) {
@@ -336,7 +349,7 @@ export class SessionManager {
         this.onReady(message);
         break;
       case 'session.end':
-        if (this.session?.id === message.sessionId) this.finish(message.reason);
+        if (this.session?.id === message.sessionId) this.finish(message.reason, message.detail);
         break;
       case 'session.resumed':
         if (this.session?.id !== message.sessionId) break;
@@ -408,7 +421,7 @@ export class SessionManager {
     this.options.emit({ type: 'ready', sessionId, iceServers, relayOnly });
   }
 
-  private finish(reason: SessionEndReason): void {
+  private finish(reason: SessionEndReason, detail?: CaptureFailure): void {
     const session = this.session;
     const role = session?.role;
     this.session = null;
@@ -422,7 +435,7 @@ export class SessionManager {
       this.options.setAttention(false);
       this.options.indicators.hide();
     }
-    this.options.emit({ type: 'ended', reason });
+    this.options.emit({ type: 'ended', reason, detail });
   }
 }
 

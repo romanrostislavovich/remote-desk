@@ -52,7 +52,7 @@ import { getCapabilities, requestPermission } from './permissions';
 import { parseDevUrl, parseProfile } from './profile';
 import { registerAddressBookIpc } from './register-address-book-ipc';
 import { registerSharingIpc } from './register-sharing-ipc';
-import { setupPermissions } from './screen-capture';
+import { captureFailure, setupPermissions } from './screen-capture';
 import { captureThumbnails, getScreenRect, listScreens } from './screens';
 import { SecretStore } from './secret-store';
 import { ServiceClient } from './service-client';
@@ -77,7 +77,10 @@ if (!app.requestSingleInstanceLock()) {
 
 // Use real local addresses instead of mDNS names, which many networks and firewalls do not resolve.
 // The renderer only runs our own code, so there is no web page to hide the addresses from.
-app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
+const disabledFeatures = ['WebRtcHideLocalIpsWithMdns'];
+// To test the older screen capture of Windows, which it falls back to without DXGI.
+if (process.argv.includes('--gdi-capture')) disabledFeatures.push('DirectXCapturer');
+app.commandLine.appendSwitch('disable-features', disabledFeatures.join(','));
 
 const WEB_PREFERENCES: Electron.WebPreferences = {
   preload: join(__dirname, 'preload.js'),
@@ -474,7 +477,10 @@ function registerIpc(
   const handleMain = (channel: string, handler: (payload: unknown) => unknown): void =>
     handle(channel, isMain, handler);
   registerSharingIpc(handleMain, files, clipboardSync);
-  handle(IPC.endSession, isMain, (reason) => sessions.end(SessionEndReasonSchema.parse(reason)));
+  handle(IPC.endSession, isMain, (payload) => {
+    const reason = SessionEndReasonSchema.parse(payload);
+    sessions.end(reason, reason === 'capture-failed' ? captureFailure() : undefined);
+  });
   handle(IPC.setSessionInterrupted, isMain, (interrupted) =>
     sessions.setInterrupted(z.boolean().parse(interrupted)),
   );

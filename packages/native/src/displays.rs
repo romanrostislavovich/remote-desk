@@ -13,6 +13,8 @@ pub struct DisplayInfo {
     /// 1.0 = 96 DPI on Windows.
     pub scale_factor: f64,
     pub primary: bool,
+    /// Index in `EnumDisplayDevices`: the GDI capture of Chromium names its sources by it.
+    pub capture_index: Option<u32>,
 }
 
 /// Enumerates connected monitors.
@@ -26,10 +28,11 @@ mod imp {
     use super::DisplayInfo;
     use windows::Win32::Foundation::{LPARAM, RECT};
     use windows::Win32::Graphics::Gdi::{
-        EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO, MONITORINFOEXW,
+        DISPLAY_DEVICEW, EnumDisplayDevicesW, EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR,
+        MONITORINFO, MONITORINFOEXW,
     };
     use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
-    use windows::core::BOOL;
+    use windows::core::{BOOL, PCWSTR};
 
     const MONITORINFOF_PRIMARY: u32 = 1;
 
@@ -43,6 +46,24 @@ mod imp {
         let monitors = unsafe { &mut *(data.0 as *mut Vec<HMONITOR>) };
         monitors.push(monitor);
         BOOL(1)
+    }
+
+    /// Names of the display devices (`\\.\DISPLAY1`), in the order of their indexes.
+    fn device_names() -> Vec<[u16; 32]> {
+        let mut names = Vec::new();
+        loop {
+            let mut device = DISPLAY_DEVICEW {
+                cb: std::mem::size_of::<DISPLAY_DEVICEW>() as u32,
+                ..Default::default()
+            };
+            // SAFETY: `device` is a properly sized DISPLAY_DEVICEW.
+            let ok =
+                unsafe { EnumDisplayDevicesW(PCWSTR::null(), names.len() as u32, &mut device, 0) };
+            if !ok.as_bool() {
+                return names;
+            }
+            names.push(device.DeviceName);
+        }
     }
 
     pub fn get_displays() -> Result<Vec<DisplayInfo>, String> {
@@ -60,6 +81,7 @@ mod imp {
             return Err("EnumDisplayMonitors failed".into());
         }
 
+        let devices = device_names();
         let mut result = Vec::with_capacity(monitors.len());
         for monitor in monitors {
             let mut info = MONITORINFOEXW::default();
@@ -85,14 +107,19 @@ mod imp {
                 .iter()
                 .position(|&c| c == 0)
                 .unwrap_or(info.szDevice.len());
+            let name = &info.szDevice[..name_len];
+            let index = devices
+                .iter()
+                .position(|device| device[..name_len] == *name && device.get(name_len) == Some(&0));
             result.push(DisplayInfo {
-                id: String::from_utf16_lossy(&info.szDevice[..name_len]),
+                id: String::from_utf16_lossy(name),
                 x: r.left,
                 y: r.top,
                 width: (r.right - r.left).max(0) as u32,
                 height: (r.bottom - r.top).max(0) as u32,
                 scale_factor: f64::from(dpi_x) / 96.0,
                 primary: info.monitorInfo.dwFlags & MONITORINFOF_PRIMARY != 0,
+                capture_index: index.map(|i| i as u32),
             });
         }
         Ok(result)
