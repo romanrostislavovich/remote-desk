@@ -87,6 +87,7 @@ There is no deadline. Every phase ends with a **working demo**; every phase is i
 - [x] Published [0.1.0](https://github.com/romanrostislavovich/remote-desk/releases/tag/v0.1.0) (pre-release, 2026-12-20).
 - [x] Published [0.2.0](https://github.com/romanrostislavovich/remote-desk/releases/tag/v0.2.0) (pre-release, 2026-12-22).
 - [x] Published [0.3.0](https://github.com/romanrostislavovich/remote-desk/releases/tag/v0.3.0) (pre-release, 2026-12-29).
+- [x] Published [0.3.1](https://github.com/romanrostislavovich/remote-desk/releases/tag/v0.3.1) (pre-release, 2026-12-30).
 - [ ] Application to SignPath Foundation ([text](signpath-application.md)), signing in CI.
 - [x] Instructions for students ([EN](install/en.md)/[RU](install/ru.md)/[UK](install/uk.md)): installation, SmartScreen, macOS permissions.
 
