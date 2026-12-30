@@ -20,7 +20,7 @@ keyboard and files. For sound and camera use Zoom, Meet, Discord or a similar pr
 There is **one app and one installer for everybody**. It opens in the student mode; the teacher turns on the teacher mode
 once in the settings. It runs on Windows 10/11 and macOS (Apple Silicon), in English, Russian and Ukrainian.
 
-> **Status:** the preview version 0.3.0 is out, manual testing is in progress. The app is not signed yet, so Windows and
+> **Status:** the preview version 0.3.1 is out, manual testing is in progress. The app is not signed yet, so Windows and
 > macOS show a warning. There is no shared public server: each teacher deploys their own
 > ([how to do it](#deploying-the-server)). The steps were checked on Ubuntu 26.04.
 
